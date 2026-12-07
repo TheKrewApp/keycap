@@ -73,7 +73,7 @@ func Default() (*Client, error) {
 	}
 	dir := os.Getenv("XDG_RUNTIME_DIR")
 	if dir == "" {
-		dir = "/tmp" // where Hyprland puts it without one
+		dir = fmt.Sprintf("/run/user/%d", os.Getuid()) // as hyprctl does without it
 	}
 	return &Client{Path: filepath.Join(dir, "hypr", sig, ".socket.sock")}, nil
 }
@@ -87,12 +87,13 @@ func (c *Client) Request(req string) ([]byte, error) {
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}
-	conn, err := net.DialTimeout("unix", c.Path, timeout)
+	deadline := time.Now().Add(timeout) // for all of it: connecting, asking, reading
+	conn, err := (&net.Dialer{Deadline: deadline}).Dial("unix", c.Path)
 	if err != nil {
 		return nil, fmt.Errorf("hyprland: %w", err)
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(timeout))
+	conn.SetDeadline(deadline)
 	if _, err := io.WriteString(conn, req); err != nil {
 		return nil, fmt.Errorf("hyprland: %s: %w", req, err)
 	}

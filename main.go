@@ -56,13 +56,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "keycap:", err)
 		return 1
 	}
-	printList(stdout, model.Build(binds), l)
+	printList(stdout, model.Build(binds, l.Has), l)
 	return 0
 }
 
 // printList writes every layer and its keys, then what has no key drawn.
 func printList(w io.Writer, m *model.Model, l *layout.Layout) {
-	for _, lc := range m.Layers() {
+	for _, lc := range m.Layers(l.Has) {
 		unit := "keys"
 		if lc.Keys == 1 {
 			unit = "key"

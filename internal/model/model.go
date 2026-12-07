@@ -11,6 +11,12 @@ import (
 	"github.com/TheKrewApp/keycap/internal/keys"
 )
 
+// Other are the modifiers besides the four of a layer, named in a combination.
+var Other = []struct {
+	Mask uint32
+	Name string
+}{{hypr.Caps, "CAPS"}, {hypr.Mod2, "MOD2"}, {hypr.Mod3, "MOD3"}, {hypr.Mod5, "MOD5"}}
+
 // Shown are the modifiers that make a layer, in the order they are named.
 var Shown = []struct {
 	Mask uint32
@@ -72,18 +78,22 @@ func (e *Entry) Label() string {
 // Combo is the whole key combination, as a person writes it: "SUPER + SHIFT + W".
 func (e *Entry) Combo() string {
 	key := e.Key
-	if e.Code != 0 && !e.Mouse {
-		if l := keys.Label[e.Code]; l != "" {
-			key = l
-		}
+	if e.Code != 0 && !e.Mouse && keys.Names(e.Code) {
+		key = keys.Label[e.Code]
 	}
 	if e.CatchAll {
 		key = "any key"
 	}
+	var parts []string
 	if m := Mods(e.Layer.Mods); m != "" {
-		return m + " + " + key
+		parts = append(parts, m)
 	}
-	return key
+	for _, o := range Other {
+		if e.Extra&o.Mask != 0 {
+			parts = append(parts, o.Name)
+		}
+	}
+	return strings.Join(append(parts, key), " + ")
 }
 
 // Model is a set of binds sorted for showing.
@@ -92,15 +102,23 @@ type Model struct {
 	on      map[Layer]map[int][]*Entry
 }
 
-// Build sorts binds.
-func Build(binds []hypr.Bind) *Model {
+// Build sorts binds for a keyboard that has the keys has says (nil: any): a
+// keysym some keys type goes on the first of them the keyboard has.
+func Build(binds []hypr.Bind, has func(code int) bool) *Model {
 	m := &Model{on: map[Layer]map[int][]*Entry{}}
 	for _, b := range binds {
 		e := &Entry{Bind: b, Layer: Layer{Submap: b.Submap, Mods: b.Modmask & shownMask}, Extra: b.Modmask &^ shownMask}
 		e.Mouse = b.Mouse || keys.Mouse(b.Key)
 		if !e.Mouse && !b.CatchAll {
-			if code, ok := keys.Code(b.Key, b.Keycode); ok {
-				e.Code = code
+			codes := keys.Codes(b.Key, b.Keycode)
+			for _, c := range codes {
+				if has == nil || has(c) {
+					e.Code = c
+					break
+				}
+			}
+			if e.Code == 0 && len(codes) > 0 {
+				e.Code = codes[0] // not on this keyboard: it goes in Unplaced
 			}
 		}
 		m.Entries = append(m.Entries, e)
@@ -120,24 +138,32 @@ func (m *Model) On(l Layer, code int) []*Entry { return m.on[l][code] }
 // Everywhere are the binds on a key in every layer, in layer order.
 func (m *Model) Everywhere(code int) []*Entry {
 	var out []*Entry
-	for _, lc := range m.Layers() {
+	for _, lc := range m.Layers(nil) {
 		out = append(out, m.on[lc.Layer][code]...)
 	}
 	return out
 }
 
-// LayerCount is a layer and how many keys are bound in it.
+// LayerCount is a layer and how many of its keys are bound, of those drawn.
 type LayerCount struct {
 	Layer
 	Keys int
 }
 
 // Layers are the layers that have keys bound: no submap first, and within a
-// submap fewer modifiers first (none, SUPER, SHIFT, …, SUPER + SHIFT, …).
-func (m *Model) Layers() []LayerCount {
+// submap fewer modifiers first (none, SUPER, SHIFT, …, SUPER + SHIFT, …). Keys
+// counts those the keyboard has (has; nil counts all); a layer whose keys are
+// all elsewhere is still a layer, with 0.
+func (m *Model) Layers(has func(code int) bool) []LayerCount {
 	var out []LayerCount
 	for l, ks := range m.on {
-		out = append(out, LayerCount{l, len(ks)})
+		n := 0
+		for code := range ks {
+			if has == nil || has(code) {
+				n++
+			}
+		}
+		out = append(out, LayerCount{l, n})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i].Layer, out[j].Layer
@@ -163,11 +189,12 @@ func order(m uint32) int {
 	return -r
 }
 
-// Shared says whether another bind is on the same key in the same layer, both
-// on press or both on release: one key press then sets off both.
+// Shared says whether another bind is on the same key in the same layer with
+// the same other modifiers, both on press or both on release: one key press
+// then sets off both.
 func (m *Model) Shared(e *Entry) bool {
 	for _, o := range m.on[e.Layer][e.Code] {
-		if o != e && o.Release == e.Release {
+		if o != e && o.Release == e.Release && o.Extra == e.Extra {
 			return true
 		}
 	}

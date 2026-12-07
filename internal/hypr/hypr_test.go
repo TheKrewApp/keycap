@@ -1,6 +1,7 @@
 package hypr
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -138,6 +139,10 @@ func TestDefaultPath(t *testing.T) {
 	c, err := Default()
 	if err != nil || c.Path != "/run/user/7/hypr/abc_1/.socket.sock" {
 		t.Fatalf("%v %v", c, err)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	if c, err := Default(); err != nil || c.Path != fmt.Sprintf("/run/user/%d/hypr/abc_1/.socket.sock", os.Getuid()) {
+		t.Fatalf("without XDG_RUNTIME_DIR: %v %v", c, err)
 	}
 	for _, bad := range []string{"", "../x", "a/b", "..", "."} {
 		t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", bad)
