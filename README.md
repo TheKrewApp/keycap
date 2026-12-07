@@ -33,3 +33,7 @@ tests and the gui tests (on gtk4-broadwayd) in the container of `.jenkins/Docker
 for every branch; a tag (`v0.1.0`) also builds `dist/keycap-linux-x64` (`just package`)
 and publishes it as a GitHub release (`ci/github-release.sh`, with the Jenkins
 credential `keycap-github-token`). No AUR stage while the repo is private.
+
+## License
+
+BSD 3-Clause, see [LICENSE](LICENSE).
