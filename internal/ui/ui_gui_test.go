@@ -456,3 +456,35 @@ func TestThePressedKeyBeatsThePointer(t *testing.T) {
 		t.Fatalf("details: %q", labels(w.details))
 	}
 }
+
+// The picker says which keyboard was picked; the window then drawn for it
+// takes the focus, and the one before is no longer told of it.
+func TestPicker(t *testing.T) {
+	w, win := window(t)
+	var picked []string
+	w.AddPicker([]string{"iso-105", "iso-tkl"}, []string{"ISO, 105 keys", "ISO TKL"}, "iso-105", func(n string) { picked = append(picked, n) })
+	if w.picker.Selected() != 0 {
+		t.Fatal("the layout drawn is not the one shown picked")
+	}
+	w.picker.SetSelected(1)
+	if len(picked) != 1 || picked[0] != "iso-tkl" {
+		t.Fatalf("picked %v", picked)
+	}
+	l, _ := layout.Builtin("iso-tkl")
+	g := &grabCalls{}
+	w.Grab = g
+	w.Close()
+	w2 := New(win, model.Build(nil, l.Has), l)
+	if _, ok := w2.keys[79]; ok { // KP_1
+		t.Fatal("the TKL has a numpad")
+	}
+	w.Active(false) // what the window would tell it, were it still told
+	g.calls = nil
+	win.Present()
+	if w2.searchFocused() {
+		t.Fatal("the new window's search took the focus")
+	}
+	if !w2.Press(gdk.KEY_3, 12) || w2.selected != 4 {
+		t.Fatal("keys do not reach the new window")
+	}
+}

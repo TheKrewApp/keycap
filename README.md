@@ -8,8 +8,14 @@ doesn't matter (`hyprland.lua` or `hyprland.conf`), and it never edits anything.
 just build
 ./keycap                           # the window; run it again (its key) to close it
 ./keycap --list                    # every bind, layer by layer, as text
-./keycap --layout ansi-104         # another keyboard: ansi-104, iso-105
+./keycap --layout iso-tkl          # this keyboard, this time: iso/ansi × 105/104, tkl, 75, 65, 60
 ```
+
+The keyboard drawn is picked beside the search box, and kept for the keyboards plugged
+in (`~/.config/keycap/keyboards.toml`): plug another in, and it gets its own. The first
+time, keycap guesses from the keys a keyboard says it has, where that can be believed:
+one reporting no numpad is a smaller keyboard, but a laptop's says it has every key
+there is, so it starts as a full ISO one until picked.
 
 In the window: the keyboard shows the SUPER layer, and holding SUPER, SHIFT, CTRL or
 ALT shows theirs while held. Press a key, or point at one, for its details; click it to

@@ -40,6 +40,7 @@ func TestArguments(t *testing.T) {
 		t.Error("an extra argument accepted")
 	}
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // not your keycap picks
 	errOut.Reset()
 	if run([]string{"--list"}, &out, &errOut) != 1 || !strings.Contains(errOut.String(), "not in a Hyprland session") {
 		t.Errorf("outside Hyprland: %q", errOut.String())

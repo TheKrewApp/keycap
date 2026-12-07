@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/diamondburned/gotk4/pkg/pango"
@@ -44,6 +45,9 @@ type Window struct {
 
 	Root   *gtk.Box
 	win    *gtk.Window
+	picker *gtk.DropDown         // the keyboard picker, if there is one
+	top    *gtk.Box              // the bar above the keyboard: status, picker, search
+	active coreglib.SignalHandle // the window's is-active, told to this one until Close
 	m      *model.Model
 	l      *layout.Layout
 	mods   uint32          // the layer shown when no modifier is held: SUPER's
@@ -96,6 +100,7 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	w.search.SetWidthChars(28)
 	w.search.ConnectSearchChanged(w.applySearch)
 	top.Append(w.search)
+	w.top = top
 	w.Root.Append(top)
 
 	board := gtk.NewFixed()
@@ -139,13 +144,39 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 		w.Sync(state)
 		w.Release(keyval, keycode)
 	})
-	win.AddController(keysCtl)
-	win.NotifyProperty("is-active", func() { w.Active(win.IsActive()) })
+	// On the content, not the window: a layout picked builds the content anew,
+	// and the old one's handlers go with it (Close).
+	w.Root.AddController(keysCtl)
+	w.active = win.NotifyProperty("is-active", func() { w.Active(win.IsActive()) })
 
 	win.SetChild(w.Root)
 	board.GrabFocus() // once it is in the window
 	w.refresh()
 	return w
+}
+
+// Close detaches the window's content before another takes its place: the
+// window's focus is no longer told to it. The grab stays as it is.
+func (w *Window) Close() {
+	w.win.HandlerDisconnect(w.active)
+}
+
+// AddPicker puts the keyboard picker beside the search: names are the layouts,
+// titles what it shows for them, and pick is told the one chosen.
+func (w *Window) AddPicker(names, titles []string, current string, pick func(name string)) {
+	dd := gtk.NewDropDownFromStrings(titles)
+	dd.SetTooltipText("The keyboard drawn: kept for the keyboards plugged in now")
+	dd.SetFocusOnClick(false)
+	if i := slices.Index(names, current); i >= 0 {
+		dd.SetSelected(uint(i))
+	}
+	dd.NotifyProperty("selected", func() {
+		if i := int(dd.Selected()); i < len(names) && names[i] != current {
+			pick(names[i])
+		}
+	})
+	w.top.InsertChildAfter(dd, w.status)
+	w.picker = dd
 }
 
 // keyView is one key: its name at the top, what it does below.
