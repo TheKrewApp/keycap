@@ -1,0 +1,21 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+build_version := `git describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || echo dev`
+ldflags := "-X main.version=" + build_version
+
+# List the recipes.
+default:
+    @just --list --unsorted
+
+# Build ./keycap (needs go, and gtk4 once the window is in).
+build:
+    go build -ldflags "{{ldflags}}" -o keycap .
+
+# The unit tests: no display, no Hyprland (recorded answers from testdata/).
+test:
+    go test ./...
+
+# gofmt and go vet, as CI runs them.
+lint:
+    @out=$(gofmt -l .); if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
+    go vet ./...
