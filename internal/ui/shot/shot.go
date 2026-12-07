@@ -5,9 +5,10 @@
 package shot
 
 // #cgo pkg-config: gtk4
+// #include <stdint.h>
 // #include <gtk/gtk.h>
-// static int kc_shot(void *widget, const char *path) {
-//   GtkWidget *w = GTK_WIDGET(widget);
+// static int kc_shot(uintptr_t widget, const char *path) {
+//   GtkWidget *w = GTK_WIDGET((gpointer)widget);
 //   int width = gtk_widget_get_width(w), height = gtk_widget_get_height(w);
 //   if (width <= 0 || height <= 0) return 0;
 //   GdkPaintable *p = gtk_widget_paintable_new(w);
@@ -36,5 +37,5 @@ import (
 func Save(widget coreglib.Objector, path string) bool {
 	p := C.CString(path)
 	defer C.free(unsafe.Pointer(p))
-	return C.kc_shot(unsafe.Pointer(coreglib.InternObject(widget).Native()), p) != 0
+	return C.kc_shot(C.uintptr_t(coreglib.InternObject(widget).Native()), p) != 0
 }

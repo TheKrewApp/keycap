@@ -4,8 +4,8 @@ package ui
 
 import (
 	"os"
-	"time"
 	"testing"
+	"time"
 
 	"github.com/TheKrewApp/keycap/internal/hypr"
 	"github.com/TheKrewApp/keycap/internal/ui/shot"
