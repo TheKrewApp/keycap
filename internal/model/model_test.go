@@ -129,7 +129,7 @@ func TestLabels(t *testing.T) {
 			t.Errorf("%+v is %q, want %q", c.b, e.Label(), c.want)
 		}
 	}
-	combos := map[string]string{"slash": "SUPER + ALT + /", "KP_1": "SUPER + ALT + KP_1", "KP_End": "SUPER + ALT + KP_End", "1": "SUPER + ALT + 1", "Left": "SUPER + ALT + ←"}
+	combos := map[string]string{"mouse:272": "SUPER + ALT + left drag", "mouse_down": "SUPER + ALT + wheel down", "slash": "SUPER + ALT + /", "KP_1": "SUPER + ALT + KP_1", "KP_End": "SUPER + ALT + KP_End", "1": "SUPER + ALT + 1", "Left": "SUPER + ALT + ←"}
 	for key, want := range combos {
 		e := Build([]hypr.Bind{{Key: key, Modmask: hypr.Super | hypr.Alt}}, nil).Entries[0]
 		if e.Combo() != want {
@@ -188,5 +188,22 @@ func TestTheKeyTheKeyboardHas(t *testing.T) {
 	m := Build(bind, none)
 	if len(m.Unplaced(none)) != 1 {
 		t.Error("a key the keyboard lacks is not listed apart")
+	}
+}
+
+// A Lua bind's arg is an id ("37"): searching "3" must not find it there.
+func TestSearchSkipsLuaIDs(t *testing.T) {
+	m := Build([]hypr.Bind{
+		{Key: "W", Modmask: hypr.Super, Description: "Close", Dispatcher: "HL.Dispatcher(window.close)", Arg: "37"},
+		{Key: "3", Modmask: hypr.Super, Description: "Workspace", Dispatcher: "HL.Dispatcher(focus)", Arg: "12"},
+		{Key: "K", Modmask: hypr.Super, Dispatcher: "exec", Arg: "kitty --title 3"},
+	}, nil)
+	got := m.Search("3")
+	if len(got) != 2 || got[0].Key != "3" || got[1].Key != "K" {
+		var keys []string
+		for _, e := range got {
+			keys = append(keys, e.Key)
+		}
+		t.Fatalf("found %v, want 3 (by its key) and K (by its command)", keys)
 	}
 }

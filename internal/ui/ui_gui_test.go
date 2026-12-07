@@ -1,0 +1,246 @@
+//go:build gui
+
+package ui
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/diamondburned/gotk4/pkg/gdk/v4"
+	"github.com/diamondburned/gotk4/pkg/glib/v2"
+	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+
+	"github.com/TheKrewApp/keycap/internal/hypr"
+	"github.com/TheKrewApp/keycap/internal/layout"
+	"github.com/TheKrewApp/keycap/internal/model"
+)
+
+// These tests open real windows. They must never do so on somebody's desktop:
+// they get a display of their own, one without a screen (broadway), and where
+// that cannot be had they do not run. They never talk to Hyprland either: the
+// binds are the ones recorded in testdata/.
+func TestMain(m *testing.M) {
+	for _, name := range []string{"WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK"} {
+		os.Unsetenv(name)
+	}
+	number := 100 + os.Getpid()%800
+	server := exec.Command("gtk4-broadwayd", "--address", "127.0.0.1", ":"+strconv.Itoa(number))
+	if err := server.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "gui tests need gtk4-broadwayd, and never use your desktop:", err)
+		os.Exit(1)
+	}
+	done := make(chan struct{})
+	go func() { server.Wait(); close(done) }()
+	select {
+	case <-done:
+		fmt.Fprintln(os.Stderr, "gui tests: gtk4-broadwayd did not stay up")
+		os.Exit(1)
+	case <-time.After(700 * time.Millisecond):
+	}
+	os.Setenv("GDK_BACKEND", "broadway")
+	os.Setenv("BROADWAY_DISPLAY", ":"+strconv.Itoa(number))
+	gtk.Init()
+	code := m.Run()
+	server.Process.Kill()
+	<-done
+	os.Exit(code)
+}
+
+func TestNeverOnADesktop(t *testing.T) {
+	d := gdk.DisplayGetDefault()
+	if d == nil || !strings.EqualFold(d.Name(), "broadway") {
+		t.Fatalf("the tests would draw on a real display")
+	}
+}
+
+func window(t *testing.T) (*Window, *gtk.Window) {
+	t.Helper()
+	data, err := os.ReadFile("../../testdata/binds.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binds, err := hypr.ParseBinds(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := layout.Builtin("iso-105")
+	if err != nil {
+		t.Fatal(err)
+	}
+	Style()
+	win := gtk.NewWindow()
+	w := New(win, model.Build(binds, l.Has), l)
+	win.Present()
+	t.Cleanup(win.Destroy)
+	return w, win
+}
+
+func has(w *Window, code int, class string) bool { return w.keys[code].btn.HasCSSClass(class) }
+
+func TestSuperLayerFirst(t *testing.T) {
+	w, _ := window(t)
+	if w.Layer() != (model.Layer{Mods: hypr.Super}) {
+		t.Fatalf("starts on %v", w.Layer())
+	}
+	if !has(w, 17, "kc-bound") || w.keys[17].what.Text() != "Close (or dismiss a spot dialog)" {
+		t.Fatalf("SUPER + W shows %q", w.keys[17].what.Text())
+	}
+	if has(w, 21, "kc-bound") { // Y: free with SUPER
+		t.Fatal("SUPER + Y drawn bound")
+	}
+	if !has(w, 125, "kc-mod") || has(w, 42, "kc-mod") {
+		t.Fatal("the SUPER key should be lit, Shift not")
+	}
+	if !strings.HasPrefix(w.status.Text(), "SUPER · ") {
+		t.Fatalf("status %q", w.status.Text())
+	}
+}
+
+func TestChips(t *testing.T) {
+	w, _ := window(t)
+	w.chips[hypr.Shift].SetActive(true)
+	if w.Layer().Mods != hypr.Super|hypr.Shift {
+		t.Fatalf("layer %v", w.Layer())
+	}
+	if w.keys[2].what.Text() != "Move window to workspace 1" {
+		t.Fatalf("SUPER + SHIFT + 1 shows %q", w.keys[2].what.Text())
+	}
+	if !has(w, 42, "kc-mod") {
+		t.Fatal("Shift not lit")
+	}
+	w.chips[hypr.Super].SetActive(false)
+	w.chips[hypr.Shift].SetActive(false)
+	if w.Layer().Mods != 0 || !has(w, 99, "kc-bound") { // PrtSc alone
+		t.Fatalf("no modifier: %v, PrtSc %v", w.Layer(), has(w, 99, "kc-bound"))
+	}
+}
+
+func TestHeldModifiersShowTheirLayer(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_Control_L)
+	w.Press(gdk.KEY_Alt_L)
+	if w.Layer().Mods != hypr.Ctrl|hypr.Alt || !has(w, 111, "kc-bound") { // CTRL + ALT + Delete
+		t.Fatalf("held: %v", w.Layer())
+	}
+	if !strings.Contains(w.status.Text(), "(held)") {
+		t.Fatalf("status %q", w.status.Text())
+	}
+	w.Release(gdk.KEY_Control_L)
+	w.Release(gdk.KEY_Alt_L)
+	if w.Layer().Mods != hypr.Super {
+		t.Fatalf("after letting go: %v", w.Layer())
+	}
+}
+
+func TestSearch(t *testing.T) {
+	w, _ := window(t)
+	w.search.SetText("workspace 3")
+	w.applySearch()
+	if !has(w, 4, "kc-match") || !has(w, 17, "kc-dim") { // SUPER + 3; W is not found
+		t.Fatal("the search did not mark SUPER + 3 alone")
+	}
+	if !strings.Contains(w.status.Text(), "SUPER + SHIFT 1") {
+		t.Fatalf("status does not say where else: %q", w.status.Text())
+	}
+	w.Press(gdk.KEY_Escape)
+	if w.search.Text() != "" || has(w, 17, "kc-dim") {
+		t.Fatal("Esc did not clear the search")
+	}
+}
+
+func TestSearchFiltersTheOtherKeys(t *testing.T) {
+	w, _ := window(t)
+	w.search.SetText("brightness")
+	w.applySearch()
+	shown := 0
+	for _, it := range w.other {
+		if it.e.Mouse && it.strip.Visible() {
+			t.Error("the mouse strip is shown, nothing in it found")
+		}
+		if it.child.Visible() {
+			shown++
+			if !strings.Contains(strings.ToLower(it.e.Label()), "brightness") {
+				t.Errorf("%s shown", it.e.Label())
+			}
+		}
+	}
+	if shown == 0 {
+		t.Fatal("no brightness keys among the other keys")
+	}
+}
+
+func TestDetails(t *testing.T) {
+	w, _ := window(t)
+	w.Select(17)
+	text := labels(w.details)
+	if !strings.Contains(text, "SUPER + W") || !strings.Contains(text, "Close (or dismiss a spot dialog)") {
+		t.Fatalf("details: %q", text)
+	}
+	if !strings.Contains(text, "SUPER + CTRL + W  Wifi controls") {
+		t.Fatalf("other layers missing: %q", text)
+	}
+	if !has(w, 17, "kc-selected") {
+		t.Fatal("not marked selected")
+	}
+	w.Select(17)
+	if w.selected != 0 || !strings.Contains(labels(w.details), "Point at a key") {
+		t.Fatal("selecting again did not unpin")
+	}
+}
+
+func TestEscCloses(t *testing.T) {
+	w, win := window(t)
+	closed := false
+	win.ConnectCloseRequest(func() bool { closed = true; return false })
+	w.Press(gdk.KEY_Escape)
+	if !closed {
+		t.Fatal("Esc with no search did not close")
+	}
+}
+
+// Keys keep their size: a long description is cut, not widening its key.
+func TestKeysKeepTheirSize(t *testing.T) {
+	w, _ := window(t)
+	for i := 0; i < 50; i++ {
+		glibIterate()
+	}
+	for _, layer := range []uint32{hypr.Super, hypr.Super | hypr.Shift, hypr.Super | hypr.Ctrl, hypr.Super | hypr.Alt} {
+		w.mods = layer
+		w.refresh()
+		for i := 0; i < 50; i++ {
+			glibIterate()
+		}
+		for code, kv := range w.keys {
+			wantW, wantH := kv.btn.SizeRequest()
+			if got := kv.btn.Width(); got > wantW {
+				t.Errorf("%s: key %d (%q) is %d wide, made %d", model.Mods(layer), code, kv.what.Text(), got, wantW)
+			}
+			if got := kv.btn.Height(); got > wantH {
+				t.Errorf("%s: key %d (%q) is %d tall, made %d", model.Mods(layer), code, kv.what.Text(), got, wantH)
+			}
+		}
+	}
+}
+
+func labels(w gtk.Widgetter) string {
+	var out []string
+	var walk func(gtk.Widgetter)
+	walk = func(x gtk.Widgetter) {
+		base := gtk.BaseWidget(x)
+		if l, ok := x.(*gtk.Label); ok {
+			out = append(out, l.Text())
+		}
+		for c := base.FirstChild(); c != nil; c = gtk.BaseWidget(c).NextSibling() {
+			walk(c)
+		}
+	}
+	walk(w)
+	return strings.Join(out, "\n")
+}
+
+func glibIterate() { glib.MainContextDefault().Iteration(false) }

@@ -19,3 +19,7 @@ test:
 lint:
     @out=$(gofmt -l .); if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
     go vet ./...
+
+# The window's tests: on a display of their own (gtk4-broadwayd), never yours.
+gui-test:
+    go test -tags gui ./internal/ui/
