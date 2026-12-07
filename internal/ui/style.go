@@ -11,8 +11,6 @@ const css = `
 window.keycap { background: #15171c; color: #e5e7eb; }
 .kc-root { padding: 16px 18px; }
 .kc-status { opacity: 0.75; }
-.kc-chip { padding: 4px 12px; font-weight: bold; border-radius: 8px; }
-.kc-chip:checked { background: #3b82f6; color: white; }
 .kc-key { min-width: 0; min-height: 0; padding: 3px 4px; border-radius: 7px;
   background: #22252c; border: 1px solid #30343d; box-shadow: none; color: #9ca3af; }
 .kc-key:hover { background: #2a2e36; }

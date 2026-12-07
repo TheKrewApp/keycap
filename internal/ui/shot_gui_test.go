@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TheKrewApp/keycap/internal/hypr"
 	"github.com/TheKrewApp/keycap/internal/ui/shot"
 )
 
@@ -34,12 +33,14 @@ func TestShot(t *testing.T) {
 		}
 	}
 	shot("super")
-	w.chips[hypr.Shift].SetActive(true)
+	w.Press(gdk.KEY_Shift_L, 50)
+	w.Press(gdk.KEY_Super_L, 133)
 	w.Select(2)
 	shot("super-shift")
-	w.chips[hypr.Shift].SetActive(false)
+	w.Release(gdk.KEY_Super_L, 133)
+	w.Release(gdk.KEY_Shift_L, 50)
 	w.Select(2)
-	w.search.SetText("volume")
+	w.search.SetText("workspace")
 	w.applySearch()
 	shot("search")
 	w.search.SetText("")
