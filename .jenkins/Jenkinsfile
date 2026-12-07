@@ -4,8 +4,9 @@
 // - Lint, Test, GUI test and Build run for every branch and pull request.
 // - Publish and Release run only for a tag (v0.1.0 and so on). A tag build skips
 //   Build: Publish compiles the same code in release mode.
-// - No AUR stage yet: the repo is private, so an AUR package could not download
-//   its releases. It comes (as spot's ci/aur-release.sh) when the repo is public.
+// - AUR (a tag) publishes keycap-bin and keycap-git and commits the PKGBUILDs back
+//   to main (ci/aur-release.sh). It needs spot's "SSH Username with private key"
+//   credential `aur-ssh-key`, and `keycap-github-token` allowed to push to main.
 //
 // The stages run in a container built from .jenkins/Dockerfile (Arch Linux with
 // gtk4, go, just and jq), so the agent only needs Docker, a user allowed to use
@@ -79,6 +80,18 @@ pipeline {
             steps {
                 withCredentials([string(credentialsId: 'keycap-github-token', variable: 'GH_TOKEN')]) {
                     sh 'ci/github-release.sh "$TAG_NAME" dist/keycap-linux-x64'
+                }
+            }
+        }
+
+        stage('AUR') {
+            when { buildingTag() }
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(credentialsId: 'aur-ssh-key', keyFileVariable: 'AUR_KEY', passphraseVariable: 'AUR_PASSPHRASE'),
+                    string(credentialsId: 'keycap-github-token', variable: 'GH_TOKEN'),
+                ]) {
+                    sh 'ci/aur-release.sh "$TAG_NAME"'
                 }
             }
         }
