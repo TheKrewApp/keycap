@@ -44,6 +44,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if !*list {
+		var grab ui.Grabber
+		if c, err := hypr.Default(); err == nil {
+			grab = &ui.SubmapGrab{Name: "keycap", Client: c, Log: func(err error) {
+				fmt.Fprintln(stderr, "keycap: Hyprland's binds stay on:", err)
+			}}
+		}
 		return ui.Run(func() (*model.Model, *layout.Layout, error) {
 			c, err := hypr.Default()
 			if err != nil {
@@ -54,7 +60,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 				return nil, nil, err
 			}
 			return model.Build(binds, l.Has), l, nil
-		})
+		}, grab)
 	}
 	c, err := hypr.Default()
 	if err != nil {

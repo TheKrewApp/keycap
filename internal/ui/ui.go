@@ -28,14 +28,26 @@ var modKeys = map[uint32][]int{
 	hypr.Super: {125, 126}, hypr.Shift: {42, 54}, hypr.Ctrl: {29, 97}, hypr.Alt: {56},
 }
 
+// Grabber takes the keyboard from Hyprland's binds while keycap has it (the
+// keycap submap) and gives it back.
+type Grabber interface {
+	Enter()
+	Leave()
+}
+
 // Window is keycap's window, built into a gtk.Window.
 type Window struct {
+	// Grab, when set, is entered while the window is active and left when it
+	// is not: Hyprland's binds then rest, and every key comes to keycap.
+	Grab Grabber
+
 	Root   *gtk.Box
 	win    *gtk.Window
 	m      *model.Model
 	l      *layout.Layout
 	mods   uint32          // the layer the chips choose
 	held   map[uint]uint32 // modifier keys held down now, by keycode: their layer is shown instead
+	down   map[int]bool    // keys held down now (evdev codes): drawn pressed
 	chips  map[uint32]*gtk.ToggleButton
 	status *gtk.Label
 	search *gtk.SearchEntry
@@ -67,7 +79,7 @@ type stripItem struct {
 
 // New fills win with the window for m drawn on l.
 func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
-	w := &Window{win: win, m: m, l: l, mods: hypr.Super, held: map[uint]uint32{}, chips: map[uint32]*gtk.ToggleButton{}, keys: map[int]*keyView{}}
+	w := &Window{win: win, m: m, l: l, mods: hypr.Super, held: map[uint]uint32{}, down: map[int]bool{}, chips: map[uint32]*gtk.ToggleButton{}, keys: map[int]*keyView{}}
 	win.AddCSSClass("keycap")
 	w.Root = gtk.NewBox(gtk.OrientationVertical, 10)
 	w.Root.AddCSSClass("kc-root")
@@ -134,16 +146,16 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 
 	keysCtl := gtk.NewEventControllerKey()
 	keysCtl.SetPropagationPhase(gtk.PhaseCapture)
-	keysCtl.ConnectKeyPressed(func(keyval, keycode uint, _ gdk.ModifierType) bool { return w.Press(keyval, keycode) })
-	keysCtl.ConnectKeyReleased(func(keyval, keycode uint, _ gdk.ModifierType) { w.Release(keyval, keycode) })
-	win.AddController(keysCtl)
-	// A modifier let go of in another window never comes back released here.
-	win.NotifyProperty("is-active", func() {
-		if !win.IsActive() && len(w.held) > 0 {
-			clear(w.held)
-			w.refresh()
-		}
+	keysCtl.ConnectKeyPressed(func(keyval, keycode uint, state gdk.ModifierType) bool {
+		w.Sync(state)
+		return w.Press(keyval, keycode)
 	})
+	keysCtl.ConnectKeyReleased(func(keyval, keycode uint, state gdk.ModifierType) {
+		w.Sync(state)
+		w.Release(keyval, keycode)
+	})
+	win.AddController(keysCtl)
+	win.NotifyProperty("is-active", func() { w.Active(win.IsActive()) })
 
 	win.SetChild(w.Root)
 	w.refresh()
@@ -276,16 +288,95 @@ func modOf(keyval uint) uint32 {
 	return 0
 }
 
-// Press handles a key pressed in the window: a modifier shows its layer while
-// held, Esc clears the search or closes. Anything else goes on (to the search).
-// Keys are told apart by keycode: both Shifts held, one let go, is still SHIFT.
-func (w *Window) Press(keyval, keycode uint) bool {
-	if m := modOf(keyval); m != 0 {
-		if w.held[keycode] != m {
-			w.held[keycode] = m
-			w.refresh()
+// masks are GDK's modifier states for the modifiers keycap shows. AltGr is
+// Mod5, not ALT, so it is not among them.
+var masks = []struct {
+	gdk gdk.ModifierType
+	mod uint32
+}{
+	{gdk.SuperMask, hypr.Super}, {gdk.ShiftMask, hypr.Shift},
+	{gdk.ControlMask, hypr.Ctrl}, {gdk.AltMask, hypr.Alt},
+}
+
+// heldElsewhere keys a modifier GDK says is held whose press keycap never saw:
+// held when keycap got the keyboard (SUPER kept down from SUPER+F1).
+const heldElsewhere = 1 << 16
+
+// Sync makes the modifiers held what GDK says they are, as a key event comes
+// (the state from before it): one held since before keycap had the keyboard is
+// added, one let go of unseen (its release went elsewhere) is dropped.
+func (w *Window) Sync(state gdk.ModifierType) {
+	changed := false
+	for _, m := range masks {
+		on := state&m.gdk != 0
+		has := false
+		for k, held := range w.held {
+			if held != m.mod {
+				continue
+			}
+			if !on {
+				delete(w.held, k)
+				changed = true
+			}
+			has = true
 		}
+		if on && !has {
+			w.held[heldElsewhere+uint(m.mod)] = m.mod
+			changed = true
+		}
+	}
+	if changed {
+		w.refresh()
+	}
+}
+
+// Active is told when the window gains or loses the keyboard: keycap takes it
+// from Hyprland's binds only while it has it. A key let go of in another window
+// never comes back released here, so none is held after.
+func (w *Window) Active(on bool) {
+	if on {
+		if w.Grab != nil {
+			w.Grab.Enter()
+		}
+		return
+	}
+	if w.Grab != nil {
+		w.Grab.Leave()
+	}
+	if len(w.held) > 0 || len(w.down) > 0 {
+		clear(w.held)
+		clear(w.down)
+		w.refresh()
+	}
+}
+
+// combo are the modifiers that make a key press a combination to show, not
+// typing: SHIFT alone types capitals into the search.
+const combo = hypr.Super | hypr.Ctrl | hypr.Alt
+
+// Press handles a key pressed in the window. Every key is drawn pressed while
+// held; a modifier shows its layer while held; a key pressed with SUPER, CTRL or
+// ALT held shows what that combination does; Esc clears the search or closes.
+// Anything else goes on (typing, to the search). Keys are told apart by
+// keycode: both Shifts held, one let go, is still SHIFT.
+func (w *Window) Press(keyval, keycode uint) bool {
+	code := int(keycode) - 8 // XKB keycodes are evdev's + 8
+	if _, drawn := w.keys[code]; drawn {
+		w.down[code] = true
+	}
+	if m := modOf(keyval); m != 0 {
+		w.held[keycode] = m
+		w.refresh()
 		return false
+	}
+	held := w.heldMods()
+	// CTRL alone while typing a search edits it (CTRL+A, CTRL+Backspace, ...).
+	editing := held&combo == hypr.Ctrl && w.search.Text() != ""
+	if _, drawn := w.keys[code]; drawn && held&combo != 0 && !editing {
+		w.selected = code
+		w.hovered = 0 // the key pressed is shown, not the one pointed at
+		w.refresh()
+		return true
 	}
 	if keyval == gdk.KEY_Escape {
 		if w.search.Text() != "" {
@@ -296,13 +387,22 @@ func (w *Window) Press(keyval, keycode uint) bool {
 		}
 		return true
 	}
+	w.refresh()
 	return false
 }
 
 // Release handles a key let go of.
 func (w *Window) Release(keyval, keycode uint) {
-	if _, ok := w.held[keycode]; ok {
+	code := int(keycode) - 8
+	_, held := w.held[keycode]
+	m := modOf(keyval)
+	_, before := w.held[heldElsewhere+uint(m)]
+	if held || w.down[code] || m != 0 && before {
 		delete(w.held, keycode)
+		if m != 0 {
+			delete(w.held, heldElsewhere+uint(m))
+		}
+		delete(w.down, code)
 		w.refresh()
 	}
 }
@@ -354,7 +454,7 @@ func (w *Window) refresh() {
 	for _, code := range w.order {
 		kv := w.keys[code]
 		es := w.m.On(layer, code)
-		for _, c := range []string{"kc-bound", "kc-shared", "kc-mod", "kc-match", "kc-dim", "kc-selected"} {
+		for _, c := range []string{"kc-bound", "kc-shared", "kc-mod", "kc-match", "kc-dim", "kc-selected", "kc-reach", "kc-down"} {
 			kv.btn.RemoveCSSClass(c)
 		}
 		text, tip := "", ""
@@ -391,8 +491,19 @@ func (w *Window) refresh() {
 				kv.btn.AddCSSClass("kc-dim")
 			}
 		}
+		if !w.searching() && w.heldMods() != 0 && !lit[code] {
+			// Held: what can be pressed with it stands out, the rest steps back.
+			if len(es) > 0 {
+				kv.btn.AddCSSClass("kc-reach")
+			} else {
+				kv.btn.AddCSSClass("kc-dim")
+			}
+		}
 		if code == w.selected {
 			kv.btn.AddCSSClass("kc-selected")
+		}
+		if w.down[code] {
+			kv.btn.AddCSSClass("kc-down")
 		}
 		kv.what.SetText(text)
 		kv.btn.SetTooltipText(tip)
@@ -409,10 +520,10 @@ func (w *Window) refresh() {
 	}
 
 	name := layer.String()
-	if w.heldMods() != 0 {
-		name += " (held)"
-	}
 	status := fmt.Sprintf("%s · %d %s bound", name, bound, plural(bound, "key", "keys"))
+	if w.heldMods() != 0 {
+		status = fmt.Sprintf("%s held · %d %s go with it: press one to see it", name, bound, plural(bound, "key", "keys"))
+	}
 	if w.searching() {
 		status = fmt.Sprintf("%s · %d found, %d on this layer", name, len(w.query), here)
 		if len(w.query) > here {

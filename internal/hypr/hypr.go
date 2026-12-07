@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -168,6 +169,39 @@ func MainKeyboard(kbs []Keyboard) *Keyboard {
 	}
 	if len(kbs) > 0 {
 		return &kbs[len(kbs)-1]
+	}
+	return nil
+}
+
+// Submap is the submap Hyprland is in: "default" when none.
+func (c *Client) Submap() (string, error) {
+	data, err := c.Request("/submap")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+// SetSubmap puts Hyprland in a submap, or with "reset" out of any. The name is
+// one of keycap's own (letters only): it goes into a Lua call.
+func (c *Client) SetSubmap(name string) error {
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return fmt.Errorf("hyprland: submap %q: not a plain name", name)
+		}
+	}
+	return c.dispatch(`hl.dsp.submap("` + name + `")`)
+}
+
+// dispatch runs a dispatcher, as hyprctl dispatch does: Hyprland answers "ok",
+// or says what is wrong.
+func (c *Client) dispatch(lua string) error {
+	data, err := c.Request("/dispatch " + lua)
+	if err != nil {
+		return err
+	}
+	if said := strings.TrimSpace(string(data)); said != "ok" {
+		return fmt.Errorf("hyprland: dispatch %s: %s", lua, said)
 	}
 	return nil
 }

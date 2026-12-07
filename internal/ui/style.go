@@ -25,7 +25,9 @@ window.keycap { background: #15171c; color: #e5e7eb; }
 .kc-key.kc-mod { background: #3b3f17; border-color: #a3a635; color: #f5f5c5; }
 .kc-key.kc-match { background: #0e4f5c; border-color: #67e8f9; box-shadow: inset 0 0 0 1px #67e8f9; color: white; }
 .kc-key.kc-dim { opacity: 0.3; }
+.kc-key.kc-reach { background: #1d4ed8; border-color: #93c5fd; color: white; }
 .kc-key.kc-selected { outline: 2px solid #f9fafb; outline-offset: 1px; }
+.kc-key.kc-down { background: #f9fafb; border-color: #f9fafb; color: #111827; }
 .kc-details { padding: 10px 12px; border-radius: 8px; background: #1b1e24; }
 .kc-title { font-size: 1.15em; font-weight: bold; }
 .kc-what-big { font-size: 1.05em; }

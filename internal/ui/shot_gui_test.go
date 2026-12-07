@@ -4,6 +4,8 @@ package ui
 
 import (
 	"os"
+
+	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"testing"
 	"time"
 
@@ -40,4 +42,9 @@ func TestShot(t *testing.T) {
 	w.search.SetText("volume")
 	w.applySearch()
 	shot("search")
+	w.search.SetText("")
+	w.applySearch()
+	w.Press(gdk.KEY_Super_L, 133)
+	w.Press(gdk.KEY_t, 28)
+	shot("held-super-t")
 }
