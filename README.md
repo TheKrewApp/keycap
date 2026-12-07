@@ -26,13 +26,20 @@ A keyboard is a small text file (`internal/layout/layouts/*.toml`): rows of keys
 the way Hyprland names them (`Tab:1.5` is a key 1.5 units wide, `Return:1.25x2` one two
 rows tall, `_0.5` a gap, `#86` a key by its evdev code).
 
+## Install
+
+From the AUR: `keycap-bin` (the release binary) or `keycap-git` (built from main).
+
 ## CI
 
 Jenkins, as spot's: `.jenkins/Jenkinsfile` (Script Path in the job) runs lint, the
 tests and the gui tests (on gtk4-broadwayd) in the container of `.jenkins/Dockerfile`
 for every branch; a tag (`v0.1.0`) also builds `dist/keycap-linux-x64` (`just package`)
 and publishes it as a GitHub release (`ci/github-release.sh`, with the Jenkins
-credential `keycap-github-token`). No AUR stage while the repo is private.
+credential `keycap-github-token`), then publishes `keycap-bin` and `keycap-git` to the
+AUR and commits the updated PKGBUILDs back to main (`ci/aur-release.sh`, with spot's
+`aur-ssh-key`). Releasing is `just tag 0.1.0`; then `git pull` for the PKGBUILD commit.
+By hand, without Jenkins: `just aur-check`, then `just aur-publish` (an AUR ssh key).
 
 ## License
 
