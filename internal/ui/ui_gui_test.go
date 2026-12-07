@@ -136,7 +136,7 @@ func TestHeldModifiersShowTheirLayer(t *testing.T) {
 	if w.Layer().Mods != hypr.Ctrl|hypr.Alt || !has(w, 111, "kc-bound") { // CTRL + ALT + Delete
 		t.Fatalf("held: %v", w.Layer())
 	}
-	if !strings.Contains(w.status.Text(), "(held)") {
+	if !strings.Contains(w.status.Text(), "CTRL + ALT held") {
 		t.Fatalf("status %q", w.status.Text())
 	}
 	w.Release(gdk.KEY_Control_L, codeCtrlL)
@@ -317,3 +317,78 @@ func labels(w gtk.Widgetter) string {
 }
 
 func glibIterate() { glib.MainContextDefault().Iteration(false) }
+
+// Every key pressed is drawn pressed while held.
+func TestAPressedKeyLightsUp(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_y, 29) // Y: evdev 21
+	if !has(w, 21, "kc-down") {
+		t.Fatal("Y not drawn pressed")
+	}
+	w.Release(gdk.KEY_y, 29)
+	if has(w, 21, "kc-down") {
+		t.Fatal("Y still drawn pressed")
+	}
+}
+
+// Holding SUPER: the keys that go with it stand out, the rest step back.
+func TestHeldSuperShowsWhatGoesWithIt(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_Super_L, 133)
+	if !has(w, 17, "kc-reach") || !has(w, 21, "kc-dim") || has(w, 125, "kc-dim") {
+		t.Fatalf("W reach %v, Y dim %v, Super dim %v", has(w, 17, "kc-reach"), has(w, 21, "kc-dim"), has(w, 125, "kc-dim"))
+	}
+	if !strings.Contains(w.status.Text(), "SUPER held · 42 keys go with it") {
+		t.Fatalf("status %q", w.status.Text())
+	}
+	w.Release(gdk.KEY_Super_L, 133)
+	if has(w, 17, "kc-reach") || has(w, 21, "kc-dim") {
+		t.Fatal("still marked after letting go")
+	}
+}
+
+// SUPER + T held: keycap shows what it does (Hyprland, in keycap's submap, does
+// not run it), and the key does not go on to the search.
+func TestACombinationShowsWhatItDoes(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_Super_L, 133)
+	if !w.Press(gdk.KEY_t, 28) { // T: evdev 20
+		t.Fatal("SUPER + T went on to the search")
+	}
+	if w.selected != 20 || !strings.Contains(labels(w.details), "SUPER + T") || !strings.Contains(labels(w.details), "Terminal") {
+		t.Fatalf("details: %q", labels(w.details))
+	}
+	if w.search.Text() != "" {
+		t.Fatal("typed into the search")
+	}
+}
+
+// SHIFT alone types: a capital goes on to the search.
+func TestShiftTypes(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_Shift_L, codeShiftL)
+	if w.Press(gdk.KEY_A, 38) {
+		t.Fatal("SHIFT + A was kept from the search")
+	}
+}
+
+type grabCalls struct{ calls []string }
+
+func (g *grabCalls) Enter() { g.calls = append(g.calls, "enter") }
+func (g *grabCalls) Leave() { g.calls = append(g.calls, "leave") }
+
+// The keyboard is taken from Hyprland's binds only while keycap has it.
+func TestGrabFollowsTheFocus(t *testing.T) {
+	w, _ := window(t)
+	g := &grabCalls{}
+	w.Grab = g
+	w.Active(true)
+	w.Press(gdk.KEY_Super_L, 133)
+	w.Active(false)
+	if strings.Join(g.calls, ",") != "enter,leave" {
+		t.Fatalf("calls %v", g.calls)
+	}
+	if w.heldMods() != 0 || len(w.down) != 0 {
+		t.Fatal("keys still held after losing the focus")
+	}
+}

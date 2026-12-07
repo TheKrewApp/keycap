@@ -151,3 +151,43 @@ func TestDefaultPath(t *testing.T) {
 		}
 	}
 }
+
+func TestSubmaps(t *testing.T) {
+	var asked []string
+	current := "default"
+	c := fake(t, func(req string) string {
+		asked = append(asked, req)
+		switch {
+		case req == "/submap":
+			return current + "\n"
+		case req == `/dispatch hl.dsp.submap("keycap")`:
+			current = "keycap"
+			return "ok"
+		case req == `/dispatch hl.dsp.submap("reset")`:
+			current = "default"
+			return "ok"
+		case strings.HasPrefix(req, "/dispatch "):
+			return "Cannot set submap nope, submap doesn't exist (wasn't registered!)"
+		}
+		return "unknown request"
+	})
+	if s, err := c.Submap(); err != nil || s != "default" {
+		t.Fatalf("%q %v", s, err)
+	}
+	if err := c.SetSubmap("keycap"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := c.Submap(); s != "keycap" {
+		t.Fatalf("in %q", s)
+	}
+	if err := c.SetSubmap("reset"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetSubmap("nope"); err == nil || !strings.Contains(err.Error(), "doesn't exist") {
+		t.Fatalf("an unknown submap: %v", err)
+	}
+	n := len(asked)
+	if err := c.SetSubmap(`x"); hl.dsp.exit(); ("`); err == nil || len(asked) != n {
+		t.Fatal("a name that is Lua went to Hyprland")
+	}
+}
