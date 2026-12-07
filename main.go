@@ -12,6 +12,7 @@ import (
 	"github.com/TheKrewApp/keycap/internal/keys"
 	"github.com/TheKrewApp/keycap/internal/layout"
 	"github.com/TheKrewApp/keycap/internal/model"
+	"github.com/TheKrewApp/keycap/internal/ui"
 )
 
 var version = "dev"
@@ -43,8 +44,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if !*list {
-		fmt.Fprintln(stderr, "keycap: the window is not written yet; --list prints what it will show")
-		return 2
+		return ui.Run(func() (*model.Model, *layout.Layout, error) {
+			c, err := hypr.Default()
+			if err != nil {
+				return nil, nil, err
+			}
+			binds, err := c.Binds()
+			if err != nil {
+				return nil, nil, err
+			}
+			return model.Build(binds, l.Has), l, nil
+		})
 	}
 	c, err := hypr.Default()
 	if err != nil {

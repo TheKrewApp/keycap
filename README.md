@@ -4,16 +4,21 @@ Hyprland's keybinds drawn on a keyboard, in a native GTK4 window. It asks Hyprla
 itself for its binds (its request socket, as `hyprctl binds -j`), so the config format
 doesn't matter (`hyprland.lua` or `hyprland.conf`), and it never edits anything.
 
-Not finished: the window is still to come (see [PLAN.md](PLAN.md)). What works now:
-
 ```sh
 just build
-./keycap --list                    # every bind, layer by layer, as it will be drawn
-./keycap --list --layout ansi-104  # on another keyboard: ansi-104, iso-105
+./keycap                           # the window; run it again (its key) to close it
+./keycap --list                    # every bind, layer by layer, as text
+./keycap --layout ansi-104         # another keyboard: ansi-104, iso-105
 ```
 
+In the window: the chips choose the layer (SUPER at first), and holding SUPER, SHIFT,
+CTRL or ALT shows theirs while held. Point at a key or move with the arrows for its
+details; click it (or Enter) to keep them. Type to search. Esc clears the search, or
+closes. Binds whose key isn't drawn, and the mouse's, are listed below the keyboard.
+
 `just test` and `just lint` run without a display or Hyprland: the tests use answers
-recorded in `testdata/`.
+recorded in `testdata/`. `just gui-test` opens the window on a display of its own
+(gtk4-broadwayd), never yours; with `KEYCAP_SHOT=<folder>` it also saves pictures of it.
 
 ## Layouts
 

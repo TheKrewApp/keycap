@@ -21,7 +21,7 @@ func TestList(t *testing.T) {
 	var out bytes.Buffer
 	printList(&out, model.Build(binds, l.Has), l)
 	s := out.String()
-	for _, want := range []string{"no modifier (1 key)\n", "SUPER (", "  W        Close (or dismiss a spot dialog)", "Other keys (not on ISO, 105 keys)", "  Vol+                         Volume up\n", "SHIFT + CTRL + ALT (1 key)\n", "Mouse\n", "SUPER + mouse:272"} {
+	for _, want := range []string{"no modifier (1 key)\n", "SUPER (", "  W        Close (or dismiss a spot dialog)", "Other keys (not on ISO, 105 keys)", "  Vol+                         Volume up\n", "SHIFT + CTRL + ALT (1 key)\n", "Mouse\n", "SUPER + left drag"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q in:\n%s", want, s)
 		}

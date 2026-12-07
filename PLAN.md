@@ -127,6 +127,8 @@ display.
 
 ## Progress
 
+- Step 5 (the window) done, on iso-105 until the laptop's layout is known. Window
+  class (app_id) `app.thekrew.keycap`, no decorations.
 - Steps 1–4 done, except the laptop's own layout: `--list` prints the layers as they
   will be drawn, and ansi-104 and iso-105 are built in.
 - Layouts are written by key name (`Tab:1.5`), not by code as planned above.

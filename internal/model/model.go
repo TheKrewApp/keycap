@@ -84,6 +84,15 @@ func (e *Entry) Combo() string {
 	if e.CatchAll {
 		key = "any key"
 	}
+	if name, ok := wheel[strings.ToLower(e.Key)]; ok {
+		key = name
+	} else if name, ok := buttons[strings.ToLower(e.Key)]; ok {
+		if e.Bind.Mouse {
+			key = name + " drag" // bindm: held and moved
+		} else {
+			key = name + " click"
+		}
+	}
 	var parts []string
 	if m := Mods(e.Layer.Mods); m != "" {
 		parts = append(parts, m)
@@ -95,6 +104,12 @@ func (e *Entry) Combo() string {
 	}
 	return strings.Join(append(parts, key), " + ")
 }
+
+// buttons and wheel are the mouse as a person says it.
+var (
+	buttons = map[string]string{"mouse:272": "left", "mouse:273": "right", "mouse:274": "middle", "mouse:275": "back", "mouse:276": "forward"}
+	wheel   = map[string]string{"mouse_down": "wheel down", "mouse_up": "wheel up", "mouse_left": "wheel left", "mouse_right": "wheel right"}
+)
 
 // Model is a set of binds sorted for showing.
 type Model struct {
@@ -225,7 +240,8 @@ func (m *Model) Unplaced(has func(code int) bool) []*Entry {
 }
 
 // Search are the binds every word of q is found in: what it does, its keys
-// ("super", "w"), dispatcher and arg, and submap. Case is ignored.
+// ("super", "w"), dispatcher and arg, and submap. Case is ignored. A Lua bind's
+// arg is an id, not the command, and is not searched.
 func (m *Model) Search(q string) []*Entry {
 	words := strings.Fields(strings.ToLower(q))
 	if len(words) == 0 {
@@ -233,7 +249,11 @@ func (m *Model) Search(q string) []*Entry {
 	}
 	var out []*Entry
 	for _, e := range m.Entries {
-		hay := strings.ToLower(strings.Join([]string{e.Label(), e.Description, e.Combo(), e.Key, e.Dispatcher, e.Arg, e.Submap}, " "))
+		arg := e.Arg
+		if strings.HasPrefix(e.Dispatcher, "HL.Dispatcher(") {
+			arg = ""
+		}
+		hay := strings.ToLower(strings.Join([]string{e.Label(), e.Description, e.Combo(), e.Key, e.Dispatcher, arg, e.Submap}, " "))
 		hit := true
 		for _, w := range words {
 			if !strings.Contains(hay, w) {
