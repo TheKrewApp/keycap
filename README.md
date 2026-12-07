@@ -25,3 +25,11 @@ recorded in `testdata/`. `just gui-test` opens the window on a display of its ow
 A keyboard is a small text file (`internal/layout/layouts/*.toml`): rows of keys named
 the way Hyprland names them (`Tab:1.5` is a key 1.5 units wide, `Return:1.25x2` one two
 rows tall, `_0.5` a gap, `#86` a key by its evdev code).
+
+## CI
+
+Jenkins, as spot's: `.jenkins/Jenkinsfile` (Script Path in the job) runs lint, the
+tests and the gui tests (on gtk4-broadwayd) in the container of `.jenkins/Dockerfile`
+for every branch; a tag (`v0.1.0`) also builds `dist/keycap-linux-x64` (`just package`)
+and publishes it as a GitHub release (`ci/github-release.sh`, with the Jenkins
+credential `keycap-github-token`). No AUR stage while the repo is private.

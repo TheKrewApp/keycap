@@ -1,0 +1,86 @@
+// Jenkins pipeline for keycap (as spot's). In the job, set Script Path to
+// .jenkins/Jenkinsfile.
+//
+// - Lint, Test, GUI test and Build run for every branch and pull request.
+// - Publish and Release run only for a tag (v0.1.0 and so on). A tag build skips
+//   Build: Publish compiles the same code in release mode.
+// - No AUR stage yet: the repo is private, so an AUR package could not download
+//   its releases. It comes (as spot's ci/aur-release.sh) when the repo is public.
+//
+// The stages run in a container built from .jenkins/Dockerfile (Arch Linux with
+// gtk4, go, just and jq), so the agent only needs Docker, a user allowed to use
+// it, and the Docker Pipeline plugin. Tag builds also need a "Secret text"
+// credential `keycap-github-token` with contents:write on TheKrewApp/keycap.
+//
+// The GUI tests open their window on a display of their own (gtk4-broadwayd,
+// started by the tests); nothing in the container has a screen.
+//
+// Compiling the gotk4 cgo bindings is the slow part. The Go build and module
+// caches live in the Docker volume `keycap-go-cache`, shared by every branch and
+// tag: only the first build is cold.
+
+pipeline {
+    agent {
+        dockerfile {
+            dir '.jenkins'
+            additionalBuildArgs '--pull'
+            args '-v keycap-go-cache:/cache'
+        }
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds(abortPrevious: true)
+        timeout(time: 60, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '5'))
+    }
+
+    environment {
+        CGO_ENABLED = '1'
+        GOFLAGS = '-buildvcs=false'
+    }
+
+    stages {
+        stage('Lint') {
+            steps {
+                sh 'just lint'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh 'just test'
+            }
+        }
+
+        stage('GUI test') {
+            steps {
+                sh 'just gui-test'
+            }
+        }
+
+        stage('Build') {
+            when { not { buildingTag() } }
+            steps {
+                sh 'just build'
+            }
+        }
+
+        stage('Publish') {
+            when { buildingTag() }
+            steps {
+                sh 'rm -rf dist && just package'
+                archiveArtifacts artifacts: 'dist/keycap-linux-x64', fingerprint: true
+            }
+        }
+
+        stage('Release') {
+            when { buildingTag() }
+            steps {
+                withCredentials([string(credentialsId: 'keycap-github-token', variable: 'GH_TOKEN')]) {
+                    sh 'ci/github-release.sh "$TAG_NAME" dist/keycap-linux-x64'
+                }
+            }
+        }
+    }
+}

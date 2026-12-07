@@ -15,14 +15,27 @@ build:
 test:
     go test ./...
 
-# gofmt and go vet, as CI runs them.
+# gofmt and go vet (the gui tests' files too), as CI runs them.
 lint:
     @out=$(gofmt -l .); if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
     go vet ./...
+    go vet -tags gui ./...
+
+dist := "dist"
+
+# The release binary, as CI publishes it: dist/keycap-linux-x64.
+package:
+    mkdir -p {{dist}}
+    go build -buildmode=pie -trimpath -ldflags "-s -w {{ldflags}}" -o {{dist}}/keycap-linux-x64 .
+    @ls -lh {{dist}}/keycap-linux-x64
+
+# Remove build output.
+clean:
+    rm -rf {{dist}} keycap
 
 # The window's tests: on a display of their own (gtk4-broadwayd), never yours.
 gui-test:
-    go test -tags gui ./internal/ui/
+    go test -count=1 -tags gui ./internal/ui/
 
 # Build and put keycap in ~/.local/bin (what hypr-setup's SUPER+F1 runs).
 install: build
