@@ -1,0 +1,10 @@
+# A 60% ANSI keyboard: the main block alone (Esc where ` is; F keys and arrows
+# are on its Fn layer). Fn (no key of its own) is a gap. The format is ansi-104.toml's.
+name = "ANSI 60%"
+rows = [
+  "Escape 1 2 3 4 5 6 7 8 9 0 minus equal BackSpace:2",
+  "Tab:1.5 Q W E R T Y U I O P bracketleft bracketright backslash:1.5",
+  "Caps_Lock:1.75 A S D F G H J K L semicolon apostrophe Return:2.25",
+  "Shift_L:2.25 Z X C V B N M comma period slash Shift_R:2.75",
+  "Control_L:1.25 Super_L:1.25 Alt_L:1.25 space:6.25 Alt_R:1.25 _1.25 Menu:1.25 Control_R:1.25",
+]

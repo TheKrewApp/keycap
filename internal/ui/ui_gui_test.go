@@ -456,3 +456,65 @@ func TestThePressedKeyBeatsThePointer(t *testing.T) {
 		t.Fatalf("details: %q", labels(w.details))
 	}
 }
+
+// The picker says which keyboard was picked; the window then drawn for it
+// takes the focus, and the one before is no longer told of it.
+func TestPicker(t *testing.T) {
+	w, win := window(t)
+	var picked []string
+	w.AddPicker([]string{"iso-105", "iso-tkl"}, []string{"ISO, 105 keys", "ISO TKL"}, "iso-105", func(n string) { picked = append(picked, n) })
+	if w.picker.Selected() != 0 {
+		t.Fatal("the layout drawn is not the one shown picked")
+	}
+	w.picker.SetSelected(1)
+	if len(picked) != 1 || picked[0] != "iso-tkl" {
+		t.Fatalf("picked %v", picked)
+	}
+	l, _ := layout.Builtin("iso-tkl")
+	g := &grabCalls{}
+	w.Grab = g
+	w.Close()
+	w2 := New(win, model.Build(nil, l.Has), l)
+	if _, ok := w2.keys[79]; ok { // KP_1
+		t.Fatal("the TKL has a numpad")
+	}
+	w.Active(false) // what the window would tell it, were it still told
+	g.calls = nil
+	win.Present()
+	if w2.searchFocused() {
+		t.Fatal("the new window's search took the focus")
+	}
+	if !w2.Press(gdk.KEY_3, 12) || w2.selected != 4 {
+		t.Fatal("keys do not reach the new window")
+	}
+}
+
+// Esc out of the search gives the keys back to the keyboard: the focus goes to
+// it, not nowhere (where a key would reach no handler of the content).
+func TestEscOutOfTheSearchFocusesTheKeyboard(t *testing.T) {
+	w, win := window(t)
+	w.search.GrabFocus()
+	if !w.searchFocused() {
+		t.Skip("no focus on this display")
+	}
+	w.Press(gdk.KEY_Escape, 9)
+	if !w.board.IsFocus() || w.searchFocused() {
+		t.Fatal("the keyboard does not have the focus")
+	}
+	_ = win
+}
+
+// Keys in the picker are its own: Esc closes its list, not keycap.
+func TestPickerKeepsItsKeys(t *testing.T) {
+	w, win := window(t)
+	closed := false
+	win.ConnectCloseRequest(func() bool { closed = true; return false })
+	w.AddPicker([]string{"iso-105"}, []string{"ISO"}, "iso-105", func(string) {})
+	w.picker.GrabFocus()
+	if !w.focusIn(w.picker) {
+		t.Skip("no focus on this display")
+	}
+	if w.Press(gdk.KEY_Escape, 9) || w.Press(gdk.KEY_Down, 116) || closed {
+		t.Fatal("keycap took the picker's keys")
+	}
+}

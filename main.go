@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/TheKrewApp/keycap/internal/hypr"
+	"github.com/TheKrewApp/keycap/internal/kbd"
 	"github.com/TheKrewApp/keycap/internal/keys"
 	"github.com/TheKrewApp/keycap/internal/layout"
 	"github.com/TheKrewApp/keycap/internal/model"
@@ -25,7 +26,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("keycap", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	list := fl.Bool("list", false, "print the binds as they would be drawn, layer by layer, and exit")
-	lay := fl.String("layout", "iso-105", "the keyboard drawn: "+strings.Join(layout.Names(), ", "))
+	lay := fl.String("layout", "", "the keyboard drawn: "+strings.Join(layout.Names(), ", ")+" (default: the one picked last for the keyboards plugged in, else a guess, else iso-105)")
 	showVersion := fl.Bool("version", false, "print the version and exit")
 	if err := fl.Parse(args); err != nil {
 		return 2
@@ -38,7 +39,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "keycap", version)
 		return 0
 	}
-	l, err := layout.Builtin(*lay)
+	if *lay != "" && !layout.Has(*lay) {
+		fmt.Fprintf(stderr, "keycap: no layout %q (%s)\n", *lay, strings.Join(layout.Names(), ", "))
+		return 2
+	}
+	// The keyboard: --layout, else the one picked for the keyboards plugged in
+	// now, else a guess from them, else a full ISO one.
+	kbs, err := kbd.Find()
+	if err != nil {
+		fmt.Fprintln(stderr, "keycap: the keyboards plugged in:", err)
+	}
+	picks, err := kbd.LoadPicks()
+	if err != nil {
+		fmt.Fprintln(stderr, "keycap:", err, "(a pick writes it anew)")
+	}
+	name := kbd.Choose(*lay, picks, kbs, "iso-105", layout.Has)
+	l, err := layout.Builtin(name)
 	if err != nil {
 		fmt.Fprintln(stderr, "keycap:", err)
 		return 2
@@ -50,17 +66,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "keycap: Hyprland's binds stay on:", err)
 			}}
 		}
-		return ui.Run(func() (*model.Model, *layout.Layout, error) {
+		board := ui.Board{Layout: name, Log: func(err error) { fmt.Fprintln(stderr, "keycap:", err) }}
+		if picks != nil {
+			board.Save = func(picked string) error { return picks.Save(kbd.ID(kbs), picked) }
+		}
+		return ui.Run(func() ([]hypr.Bind, error) {
 			c, err := hypr.Default()
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
-			binds, err := c.Binds()
-			if err != nil {
-				return nil, nil, err
-			}
-			return model.Build(binds, l.Has), l, nil
-		}, grab)
+			return c.Binds()
+		}, board, grab)
 	}
 	c, err := hypr.Default()
 	if err != nil {

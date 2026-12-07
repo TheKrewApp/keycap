@@ -1,0 +1,11 @@
+# A 75% ISO keyboard: the F row and a column of keys on the right, no numpad.
+# Fn (no key of its own) is a gap. The format is ansi-104.toml's.
+name = "ISO 75%"
+rows = [
+  "Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Print Insert Delete",
+  "grave 1 2 3 4 5 6 7 8 9 0 minus equal BackSpace:2 Home",
+  "Tab:1.5 Q W E R T Y U I O P bracketleft bracketright _0.25 Return:1.25x2 Prior",
+  "Caps_Lock:1.75 A S D F G H J K L semicolon apostrophe backslash _1.25 Next",
+  "Shift_L:1.25 #86 Z X C V B N M comma period slash Shift_R:1.75 Up End",
+  "Control_L:1.25 Super_L:1.25 Alt_L:1.25 space:6.25 Alt_R _1 Control_R Left Down Right",
+]

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,16 +40,48 @@ func (l *Layout) Has(code int) bool {
 //go:embed layouts/*.toml
 var builtin embed.FS
 
-// Names are the layouts built in, sorted.
+// sizes orders the layouts from the biggest keyboard down.
+var sizes = []string{"105", "104", "tkl", "75", "65", "60"}
+
+// Names are the layouts built in: ISO first, then ANSI, each from the full
+// keyboard down to 60%.
 func Names() []string {
 	ents, _ := fs.ReadDir(builtin, "layouts")
 	var out []string
 	for _, e := range ents {
 		out = append(out, strings.TrimSuffix(e.Name(), ".toml"))
 	}
-	sort.Strings(out)
+	rank := func(n string) (int, int) {
+		family, size, _ := strings.Cut(n, "-")
+		f := 2
+		switch family {
+		case "iso":
+			f = 0
+		case "ansi":
+			f = 1
+		}
+		r := slices.Index(sizes, size)
+		if r < 0 {
+			r = len(sizes)
+		}
+		return f, r
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		fi, ri := rank(out[i])
+		fj, rj := rank(out[j])
+		if fi != fj {
+			return fi < fj
+		}
+		if ri != rj {
+			return ri < rj
+		}
+		return out[i] < out[j]
+	})
 	return out
 }
+
+// Has says a layout of that name is built in.
+func Has(name string) bool { return slices.Contains(Names(), name) }
 
 // Builtin is a layout built in, by name ("ansi-104").
 func Builtin(name string) (*Layout, error) {

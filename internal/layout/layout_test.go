@@ -15,9 +15,11 @@ func TestBuiltins(t *testing.T) {
 		if c, ok := want[n]; ok && len(l.Keys) != c {
 			t.Errorf("%s has %d keys, want %d", n, len(l.Keys), c)
 		}
-		// The main block is 15 units, the whole 22.5 wide and 6.5 tall.
-		if l.W != 22.5 || l.H != 6.5 {
-			t.Errorf("%s is %gx%g, want 22.5x6.5", n, l.W, l.H)
+		// The main block is 15 units; what is beside and above it makes the rest.
+		size := map[string][2]float64{"105": {22.5, 6.5}, "104": {22.5, 6.5}, "tkl": {18.25, 6.5}, "75": {16, 6}, "65": {16, 5}, "60": {15, 5}}
+		_, kind, _ := strings.Cut(n, "-")
+		if wh := size[kind]; l.W != wh[0] || l.H != wh[1] {
+			t.Errorf("%s is %gx%g, want %gx%g", n, l.W, l.H, wh[0], wh[1])
 		}
 	}
 	iso, _ := Builtin("iso-105")
@@ -34,7 +36,14 @@ func TestBuiltins(t *testing.T) {
 func TestMainBlockIsSquare(t *testing.T) {
 	for _, n := range Names() {
 		l, _ := Builtin(n)
-		for _, code := range []int{14, 28, 54, 97, 88} { // Backspace, Enter, right Shift, right Ctrl, F12
+		codes := []int{14, 28} // Backspace, Enter
+		switch {
+		case strings.HasSuffix(n, "-60"):
+			codes = append(codes, 54, 97) // right Shift, right Ctrl
+		case !strings.HasSuffix(n, "-75") && !strings.HasSuffix(n, "-65"): // there the arrows come in
+			codes = append(codes, 54, 97, 88) // and F12
+		}
+		for _, code := range codes {
 			k := l.Keys[l.at[code]]
 			if k.X+k.W != 15 {
 				t.Errorf("%s: key %d ends at %g, want 15", n, code, k.X+k.W)

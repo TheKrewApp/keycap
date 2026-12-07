@@ -1,0 +1,10 @@
+# A 65% ANSI keyboard: no F row (Esc where ` is), the arrows and a column on the right.
+# Fn (no key of its own) is a gap. The format is ansi-104.toml's.
+name = "ANSI 65%"
+rows = [
+  "Escape 1 2 3 4 5 6 7 8 9 0 minus equal BackSpace:2 Delete",
+  "Tab:1.5 Q W E R T Y U I O P bracketleft bracketright backslash:1.5 Prior",
+  "Caps_Lock:1.75 A S D F G H J K L semicolon apostrophe Return:2.25 Next",
+  "Shift_L:2.25 Z X C V B N M comma period slash Shift_R:1.75 Up End",
+  "Control_L:1.25 Super_L:1.25 Alt_L:1.25 space:6.25 Alt_R _1 Control_R Left Down Right",
+]

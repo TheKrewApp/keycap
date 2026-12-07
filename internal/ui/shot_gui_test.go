@@ -5,6 +5,10 @@ package ui
 import (
 	"os"
 
+	"github.com/TheKrewApp/keycap/internal/hypr"
+	"github.com/TheKrewApp/keycap/internal/layout"
+	"github.com/TheKrewApp/keycap/internal/model"
+
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"testing"
 	"time"
@@ -48,4 +52,19 @@ func TestShot(t *testing.T) {
 	w.Press(gdk.KEY_Super_L, 133)
 	w.Press(gdk.KEY_t, 28)
 	shot("held-super-t")
+	w.Release(gdk.KEY_Super_L, 133)
+	w.Release(gdk.KEY_t, 28)
+	names := layout.Names()
+	var titles []string
+	for _, n := range names {
+		l, _ := layout.Builtin(n)
+		titles = append(titles, l.Name)
+	}
+	w.Close()
+	l65, _ := layout.Builtin("iso-65")
+	data, _ := os.ReadFile("../../testdata/binds.json")
+	binds, _ := hypr.ParseBinds(data)
+	w = New(win, model.Build(binds, l65.Has), l65)
+	w.AddPicker(names, titles, "iso-65", func(string) {})
+	shot("iso-65")
 }
