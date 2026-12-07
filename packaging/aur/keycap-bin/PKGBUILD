@@ -10,6 +10,7 @@ depends=('glibc' 'gtk4')
 optdepends=('hyprland: the binds it shows')
 provides=('keycap')
 conflicts=('keycap' 'keycap-git')
+options=('!debug')   # the release binary is stripped: nothing to put in one
 
 _release="$url/releases/download/v$pkgver"
 # The tagged source archive supplies LICENSE and README.md.

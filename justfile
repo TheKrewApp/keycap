@@ -32,7 +32,10 @@ dist := "dist"
 # The release binary, as CI publishes it: dist/keycap-linux-x64.
 package:
     mkdir -p {{dist}}
-    go build -buildmode=pie -trimpath -ldflags "-s -w {{ldflags}}" -o {{dist}}/keycap-linux-x64 .
+    # --as-needed, as makepkg links: the gotk4 bindings name libgirepository,
+    # which keycap never uses and gtk4 does not bring (keycap-bin depends on gtk4 alone).
+    CGO_LDFLAGS="-Wl,--as-needed -Wl,-z,relro,-z,now" go build -buildmode=pie -trimpath -ldflags "-s -w {{ldflags}}" -o {{dist}}/keycap-linux-x64 .
+    @! readelf -d {{dist}}/keycap-linux-x64 | grep -q girepository || { echo "keycap links libgirepository" >&2; exit 1; }
     @ls -lh {{dist}}/keycap-linux-x64
 
 # Remove build output.
@@ -49,6 +52,8 @@ install: build
 
 # Tag a release and push the tag: Jenkins builds, releases and publishes to the AUR.
 tag version:
+    @case "{{version}}" in v*) echo "give the version without the v: just tag 0.1.0" >&2; exit 1;; esac
+    @[ "$(gh api repos/{{repo}} --jq .private 2>/dev/null)" != true ] || { echo "{{repo}} is private: the release and the AUR need it public" >&2; exit 1; }
     @test -z "$(git status --porcelain)" || { echo "working tree is dirty"; exit 1; }
     git tag -a "v{{version}}" -m "keycap v{{version}}"
     git push origin "v{{version}}"
@@ -106,7 +111,7 @@ aur-publish version=release_version:
                     echo "    dry run, would push:"
                     git --no-pager show --stat --format='      %an: %s' HEAD
                 else
-                    git push --quiet
+                    git push --quiet origin HEAD:master   # the AUR takes master only
                     echo "    pushed"
                 fi
             fi
