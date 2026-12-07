@@ -1,0 +1,4 @@
+/keycap
+/dist/
+*.test
+.claude/settings.local.json
