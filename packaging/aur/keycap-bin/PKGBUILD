@@ -1,6 +1,6 @@
 # Maintainer: Martin Kopecký <kopecky@thekrew.app>
 pkgname=keycap-bin
-pkgver=0.0.0
+pkgver=0.1.0
 pkgrel=1
 pkgdesc='Hyprland keybinds drawn on a keyboard (GTK4), prebuilt binary'
 arch=('x86_64')
@@ -17,8 +17,8 @@ _release="$url/releases/download/v$pkgver"
 source=("keycap-linux-x64-$pkgver::$_release/keycap-linux-x64"
         "keycap-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 noextract=("keycap-linux-x64-$pkgver")
-sha256sums=('SKIP'
-            'SKIP')
+sha256sums=('e310399cc97101a1cbbc83dff5709f060d2642836c4e4f5a2889afe16d35a01c'
+            '5a124b5c44057afcd25fc91ea531cf234cae6a7e64534321d444a455ebe79b0b')
 
 package() {
   install -Dm755 "$srcdir/keycap-linux-x64-$pkgver" "$pkgdir/usr/bin/keycap"
