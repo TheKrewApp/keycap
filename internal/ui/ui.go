@@ -23,8 +23,9 @@ const (
 )
 
 // modKeys are the keys of each modifier: drawn lit when their layer is shown.
+// Only the left Alt: with a layout like cz the right one is AltGr, not ALT.
 var modKeys = map[uint32][]int{
-	hypr.Super: {125, 126}, hypr.Shift: {42, 54}, hypr.Ctrl: {29, 97}, hypr.Alt: {56, 100},
+	hypr.Super: {125, 126}, hypr.Shift: {42, 54}, hypr.Ctrl: {29, 97}, hypr.Alt: {56},
 }
 
 // Window is keycap's window, built into a gtk.Window.
@@ -33,8 +34,8 @@ type Window struct {
 	win    *gtk.Window
 	m      *model.Model
 	l      *layout.Layout
-	mods   uint32 // the layer the chips choose
-	held   uint32 // modifiers held down now: shown instead while held
+	mods   uint32          // the layer the chips choose
+	held   map[uint]uint32 // modifier keys held down now, by keycode: their layer is shown instead
 	chips  map[uint32]*gtk.ToggleButton
 	status *gtk.Label
 	search *gtk.SearchEntry
@@ -46,6 +47,7 @@ type Window struct {
 
 	details  *gtk.Box
 	other    []*stripItem // binds with no key drawn
+	q        string       // the search last run: what query and matching are of
 	query    []*model.Entry
 	matching map[*model.Entry]bool
 }
@@ -65,7 +67,7 @@ type stripItem struct {
 
 // New fills win with the window for m drawn on l.
 func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
-	w := &Window{win: win, m: m, l: l, mods: hypr.Super, chips: map[uint32]*gtk.ToggleButton{}, keys: map[int]*keyView{}}
+	w := &Window{win: win, m: m, l: l, mods: hypr.Super, held: map[uint]uint32{}, chips: map[uint32]*gtk.ToggleButton{}, keys: map[int]*keyView{}}
 	win.AddCSSClass("keycap")
 	w.Root = gtk.NewBox(gtk.OrientationVertical, 10)
 	w.Root.AddCSSClass("kc-root")
@@ -106,6 +108,7 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	board.AddCSSClass("kc-board")
 	board.SetSizeRequest(int(l.W*unit), int(l.H*unit))
 	board.SetHAlign(gtk.AlignCenter)
+	board.SetVExpand(false) // the window's spare height is not the keyboard's
 	for _, k := range l.Keys {
 		kv := w.keyView(k)
 		board.Put(kv.btn, k.X*unit, k.Y*unit)
@@ -114,22 +117,30 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	}
 	w.Root.Append(board)
 
+	// The details keep one height, scrolling when long: the window does not
+	// grow and shrink as the pointer goes over keys.
 	w.details = gtk.NewBox(gtk.OrientationVertical, 4)
-	w.details.AddCSSClass("kc-details")
-	w.Root.Append(w.details)
+	detailsBox := gtk.NewScrolledWindow()
+	detailsBox.AddCSSClass("kc-details")
+	detailsBox.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
+	detailsBox.SetSizeRequest(-1, 150)
+	detailsBox.SetPropagateNaturalHeight(false)
+	detailsBox.SetChild(w.details)
+	w.Root.Append(detailsBox)
 
 	w.Root.Append(w.strip("Other keys (not on "+l.Name+")", m.Unplaced(l.Has)))
+	w.Root.Append(w.strip("In submaps", inSubmaps(m)))
 	w.Root.Append(w.strip("Mouse", m.Mouse()))
 
 	keysCtl := gtk.NewEventControllerKey()
 	keysCtl.SetPropagationPhase(gtk.PhaseCapture)
-	keysCtl.ConnectKeyPressed(func(keyval, _ uint, _ gdk.ModifierType) bool { return w.Press(keyval) })
-	keysCtl.ConnectKeyReleased(func(keyval, _ uint, _ gdk.ModifierType) { w.Release(keyval) })
+	keysCtl.ConnectKeyPressed(func(keyval, keycode uint, _ gdk.ModifierType) bool { return w.Press(keyval, keycode) })
+	keysCtl.ConnectKeyReleased(func(keyval, keycode uint, _ gdk.ModifierType) { w.Release(keyval, keycode) })
 	win.AddController(keysCtl)
 	// A modifier let go of in another window never comes back released here.
 	win.NotifyProperty("is-active", func() {
-		if !win.IsActive() && w.held != 0 {
-			w.held = 0
+		if !win.IsActive() && len(w.held) > 0 {
+			clear(w.held)
 			w.refresh()
 		}
 	})
@@ -153,14 +164,16 @@ func (w *Window) keyView(k layout.Key) *keyView {
 	kv.what.AddCSSClass("kc-what")
 	kv.what.SetXAlign(0)
 	kv.what.SetYAlign(0)
-	kv.what.SetVExpand(true)
 	kv.what.SetWrap(true)
 	kv.what.SetWrapMode(pango.WrapWordChar) // in a word only when it alone is too long
+	noHyphens := pango.NewAttrList()
+	noHyphens.Insert(pango.NewAttrInsertHyphens(false))
+	kv.what.SetAttributes(noHyphens)
 	kv.what.SetEllipsize(pango.EllipsizeEnd)
 	// Fixed gives a key its natural size: the labels take exactly the room
 	// inside the key (its width less padding and border), wrap in it, and cut
 	// what does not fit with an ellipsis, so no description widens its key.
-	inner := width - 12
+	inner := width - 10 // padding 4 + 4, border 1 + 1
 	for _, l := range []*gtk.Label{kv.cap, kv.what} {
 		l.SetSizeRequest(inner, -1)
 		l.SetMaxWidthChars(1)
@@ -184,6 +197,18 @@ func (w *Window) keyView(k layout.Key) *keyView {
 	return kv
 }
 
+// inSubmaps are the keyboard binds of submaps: no chips choose a submap yet, so
+// they are listed apart rather than left out.
+func inSubmaps(m *model.Model) []*model.Entry {
+	var out []*model.Entry
+	for _, e := range m.Entries {
+		if e.Submap != "" && !e.Mouse && e.Code != 0 {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // strip lists binds that have no key drawn, under a heading; none: nothing.
 func (w *Window) strip(title string, es []*model.Entry) *gtk.Box {
 	box := gtk.NewBox(gtk.OrientationVertical, 4)
@@ -201,7 +226,11 @@ func (w *Window) strip(title string, es []*model.Entry) *gtk.Box {
 	flow.SetMaxChildrenPerLine(4)
 	flow.SetColumnSpacing(16)
 	for _, e := range es {
-		lbl := gtk.NewLabel(e.Combo() + "  " + e.Label())
+		text := e.Combo() + "  " + e.Label()
+		if e.Submap != "" {
+			text = e.Submap + ": " + text
+		}
+		lbl := gtk.NewLabel(text)
 		lbl.SetXAlign(0)
 		lbl.AddCSSClass("kc-strip-item")
 		child := gtk.NewFlowBoxChild()
@@ -214,24 +243,34 @@ func (w *Window) strip(title string, es []*model.Entry) *gtk.Box {
 	return box
 }
 
+// heldMods are the modifiers of the keys held.
+func (w *Window) heldMods() uint32 {
+	var m uint32
+	for _, mod := range w.held {
+		m |= mod
+	}
+	return m
+}
+
 // Layer is the layer shown: the modifiers held, else the chips'.
 func (w *Window) Layer() model.Layer {
-	if w.held != 0 {
-		return model.Layer{Mods: w.held}
+	if m := w.heldMods(); m != 0 {
+		return model.Layer{Mods: m}
 	}
 	return model.Layer{Mods: w.mods}
 }
 
-// modOf is the modifier a key is, or 0.
+// modOf is the modifier a key is, or 0, as xkb maps them: Meta is Alt's (Mod1),
+// and AltGr (ISO_Level3_Shift) is none of the four.
 func modOf(keyval uint) uint32 {
 	switch keyval {
-	case gdk.KEY_Super_L, gdk.KEY_Super_R, gdk.KEY_Meta_L, gdk.KEY_Meta_R:
+	case gdk.KEY_Super_L, gdk.KEY_Super_R:
 		return hypr.Super
 	case gdk.KEY_Shift_L, gdk.KEY_Shift_R:
 		return hypr.Shift
 	case gdk.KEY_Control_L, gdk.KEY_Control_R:
 		return hypr.Ctrl
-	case gdk.KEY_Alt_L, gdk.KEY_Alt_R, gdk.KEY_ISO_Level3_Shift:
+	case gdk.KEY_Alt_L, gdk.KEY_Alt_R, gdk.KEY_Meta_L, gdk.KEY_Meta_R:
 		return hypr.Alt
 	}
 	return 0
@@ -239,10 +278,13 @@ func modOf(keyval uint) uint32 {
 
 // Press handles a key pressed in the window: a modifier shows its layer while
 // held, Esc clears the search or closes. Anything else goes on (to the search).
-func (w *Window) Press(keyval uint) bool {
+// Keys are told apart by keycode: both Shifts held, one let go, is still SHIFT.
+func (w *Window) Press(keyval, keycode uint) bool {
 	if m := modOf(keyval); m != 0 {
-		w.held |= m
-		w.refresh()
+		if w.held[keycode] != m {
+			w.held[keycode] = m
+			w.refresh()
+		}
 		return false
 	}
 	if keyval == gdk.KEY_Escape {
@@ -258,9 +300,9 @@ func (w *Window) Press(keyval uint) bool {
 }
 
 // Release handles a key let go of.
-func (w *Window) Release(keyval uint) {
-	if m := modOf(keyval); m != 0 && w.held&m != 0 {
-		w.held &^= m
+func (w *Window) Release(keyval, keycode uint) {
+	if _, ok := w.held[keycode]; ok {
+		delete(w.held, keycode)
 		w.refresh()
 	}
 }
@@ -284,7 +326,8 @@ func (w *Window) hover(code int) {
 
 // applySearch marks what the search finds.
 func (w *Window) applySearch() {
-	w.query = w.m.Search(w.search.Text())
+	w.q = w.search.Text()
+	w.query = w.m.Search(w.q)
 	w.matching = map[*model.Entry]bool{}
 	for _, e := range w.query {
 		w.matching[e] = true
@@ -292,7 +335,9 @@ func (w *Window) applySearch() {
 	w.refresh()
 }
 
-func (w *Window) searching() bool { return strings.TrimSpace(w.search.Text()) != "" }
+// searching says whether a search is shown: the one last run, not the text
+// typed since (search-changed comes a moment after the typing).
+func (w *Window) searching() bool { return strings.TrimSpace(w.q) != "" }
 
 // refresh draws the layer shown: keys, chips, status, the strips, details.
 func (w *Window) refresh() {
@@ -335,10 +380,12 @@ func (w *Window) refresh() {
 		if w.searching() {
 			hit := false
 			for _, e := range es {
-				hit = hit || w.matching[e]
+				if w.matching[e] {
+					hit = true
+					here++ // binds, as the search counts them
+				}
 			}
 			if hit {
-				here++
 				kv.btn.AddCSSClass("kc-match")
 			} else {
 				kv.btn.AddCSSClass("kc-dim")
@@ -362,7 +409,7 @@ func (w *Window) refresh() {
 	}
 
 	name := layer.String()
-	if w.held != 0 {
+	if w.heldMods() != 0 {
 		name += " (held)"
 	}
 	status := fmt.Sprintf("%s · %d %s bound", name, bound, plural(bound, "key", "keys"))
@@ -380,7 +427,7 @@ func (w *Window) refresh() {
 func (w *Window) elsewhere() string {
 	count := map[model.Layer]int{}
 	for _, e := range w.query {
-		if e.Code != 0 && w.l.Has(e.Code) && e.Layer != w.Layer() {
+		if !e.Mouse && e.Code != 0 && w.l.Has(e.Code) && e.Layer != w.Layer() {
 			count[e.Layer]++
 		}
 	}

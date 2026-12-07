@@ -13,20 +13,20 @@ window.keycap { background: #15171c; color: #e5e7eb; }
 .kc-status { opacity: 0.75; }
 .kc-chip { padding: 4px 12px; font-weight: bold; border-radius: 8px; }
 .kc-chip:checked { background: #3b82f6; color: white; }
-.kc-key { min-width: 0; min-height: 0; padding: 3px 5px; border-radius: 7px;
+.kc-key { min-width: 0; min-height: 0; padding: 3px 4px; border-radius: 7px;
   background: #22252c; border: 1px solid #30343d; box-shadow: none; color: #9ca3af; }
 .kc-key:hover { background: #2a2e36; }
 .kc-key:focus-visible { outline: 2px solid #e5e7eb; outline-offset: -2px; }
 .kc-key .kc-cap { font-size: 0.72em; font-weight: bold; }
-.kc-key .kc-what { font-size: 0.66em; }
+.kc-key .kc-what { font-size: 0.62em; }
 .kc-key.kc-bound { background: #1e3a5f; border-color: #3b6ea8; color: #e5e7eb; }
 .kc-key.kc-bound:hover { background: #24476f; }
-.kc-key.kc-shared { border: 2px solid #fbbf24; }
+.kc-key.kc-shared { border-color: #fbbf24; box-shadow: inset 0 0 0 1px #fbbf24; }
 .kc-key.kc-mod { background: #3b3f17; border-color: #a3a635; color: #f5f5c5; }
-.kc-key.kc-match { background: #0e4f5c; border: 2px solid #67e8f9; color: white; }
+.kc-key.kc-match { background: #0e4f5c; border-color: #67e8f9; box-shadow: inset 0 0 0 1px #67e8f9; color: white; }
 .kc-key.kc-dim { opacity: 0.3; }
 .kc-key.kc-selected { outline: 2px solid #f9fafb; outline-offset: 1px; }
-.kc-details { min-height: 96px; padding: 10px 12px; border-radius: 8px; background: #1b1e24; }
+.kc-details { padding: 10px 12px; border-radius: 8px; background: #1b1e24; }
 .kc-title { font-size: 1.15em; font-weight: bold; }
 .kc-what-big { font-size: 1.05em; }
 .kc-how, .kc-hint, .kc-other { opacity: 0.7; font-size: 0.9em; }

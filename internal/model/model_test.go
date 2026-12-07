@@ -129,7 +129,7 @@ func TestLabels(t *testing.T) {
 			t.Errorf("%+v is %q, want %q", c.b, e.Label(), c.want)
 		}
 	}
-	combos := map[string]string{"mouse:272": "SUPER + ALT + left drag", "mouse_down": "SUPER + ALT + wheel down", "slash": "SUPER + ALT + /", "KP_1": "SUPER + ALT + KP_1", "KP_End": "SUPER + ALT + KP_End", "1": "SUPER + ALT + 1", "Left": "SUPER + ALT + ←"}
+	combos := map[string]string{"mouse:272": "SUPER + ALT + left click", "mouse_down": "SUPER + ALT + wheel down", "slash": "SUPER + ALT + /", "KP_1": "SUPER + ALT + KP_1", "KP_End": "SUPER + ALT + KP_End", "1": "SUPER + ALT + 1", "Left": "SUPER + ALT + ←"}
 	for key, want := range combos {
 		e := Build([]hypr.Bind{{Key: key, Modmask: hypr.Super | hypr.Alt}}, nil).Entries[0]
 		if e.Combo() != want {
@@ -205,5 +205,12 @@ func TestSearchSkipsLuaIDs(t *testing.T) {
 			keys = append(keys, e.Key)
 		}
 		t.Fatalf("found %v, want 3 (by its key) and K (by its command)", keys)
+	}
+}
+
+func TestDragOnlyForBindm(t *testing.T) {
+	e := Build([]hypr.Bind{{Key: "mouse:272", Modmask: hypr.Super, Mouse: true}}, nil).Entries[0]
+	if e.Combo() != "SUPER + left drag" {
+		t.Fatalf("bindm: %q", e.Combo())
 	}
 }

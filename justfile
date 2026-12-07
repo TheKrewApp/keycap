@@ -23,3 +23,7 @@ lint:
 # The window's tests: on a display of their own (gtk4-broadwayd), never yours.
 gui-test:
     go test -tags gui ./internal/ui/
+
+# Build and put keycap in ~/.local/bin (what hypr-setup's SUPER+F1 runs).
+install: build
+    install -Dm755 keycap "$HOME/.local/bin/keycap"

@@ -58,7 +58,15 @@ func TestNeverOnADesktop(t *testing.T) {
 	}
 }
 
-func window(t *testing.T) (*Window, *gtk.Window) {
+// XKB keycodes of the modifiers (evdev + 8), as GTK passes them.
+const (
+	codeShiftL = 50
+	codeShiftR = 62
+	codeCtrlL  = 37
+	codeAltL   = 64
+)
+
+func window(t *testing.T, extra ...hypr.Bind) (*Window, *gtk.Window) {
 	t.Helper()
 	data, err := os.ReadFile("../../testdata/binds.json")
 	if err != nil {
@@ -68,6 +76,7 @@ func window(t *testing.T) (*Window, *gtk.Window) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	binds = append(binds, extra...)
 	l, err := layout.Builtin("iso-105")
 	if err != nil {
 		t.Fatal(err)
@@ -122,18 +131,67 @@ func TestChips(t *testing.T) {
 
 func TestHeldModifiersShowTheirLayer(t *testing.T) {
 	w, _ := window(t)
-	w.Press(gdk.KEY_Control_L)
-	w.Press(gdk.KEY_Alt_L)
+	w.Press(gdk.KEY_Control_L, codeCtrlL)
+	w.Press(gdk.KEY_Alt_L, codeAltL)
 	if w.Layer().Mods != hypr.Ctrl|hypr.Alt || !has(w, 111, "kc-bound") { // CTRL + ALT + Delete
 		t.Fatalf("held: %v", w.Layer())
 	}
 	if !strings.Contains(w.status.Text(), "(held)") {
 		t.Fatalf("status %q", w.status.Text())
 	}
-	w.Release(gdk.KEY_Control_L)
-	w.Release(gdk.KEY_Alt_L)
+	w.Release(gdk.KEY_Control_L, codeCtrlL)
+	w.Release(gdk.KEY_Alt_L, codeAltL)
 	if w.Layer().Mods != hypr.Super {
 		t.Fatalf("after letting go: %v", w.Layer())
+	}
+}
+
+// Both Shifts held, one let go: SHIFT is still held.
+func TestBothShifts(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_Shift_L, codeShiftL)
+	w.Press(gdk.KEY_Shift_R, codeShiftR)
+	w.Release(gdk.KEY_Shift_L, codeShiftL)
+	if w.Layer().Mods != hypr.Shift {
+		t.Fatalf("one Shift still held, layer %v", w.Layer())
+	}
+	w.Release(gdk.KEY_Shift_R, codeShiftR)
+	if w.Layer().Mods != hypr.Super {
+		t.Fatalf("none held, layer %v", w.Layer())
+	}
+}
+
+// AltGr is not ALT: holding it does not show the ALT layer.
+func TestAltGrIsNotAlt(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_ISO_Level3_Shift, 108)
+	if w.Layer().Mods != hypr.Super {
+		t.Fatalf("AltGr shows %v", w.Layer())
+	}
+}
+
+// Text typed but not yet searched (search-changed comes later) dims nothing.
+func TestTypedButNotYetSearched(t *testing.T) {
+	w, _ := window(t)
+	w.search.SetText("W")
+	w.Press(gdk.KEY_Shift_L, codeShiftL)
+	w.Release(gdk.KEY_Shift_L, codeShiftL)
+	if has(w, 17, "kc-dim") || strings.Contains(w.status.Text(), "found") {
+		t.Fatalf("the window shows a search not run: %q", w.status.Text())
+	}
+}
+
+// Binds in a submap have no chip yet: they are listed, not left out.
+func TestSubmapBindsAreListed(t *testing.T) {
+	w, _ := window(t, hypr.Bind{Key: "H", Submap: "resize", Description: "Shrink left"})
+	found := false
+	for _, it := range w.other {
+		if it.e.Submap == "resize" && it.child.Visible() && it.strip.Visible() {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the resize submap's bind is not listed")
 	}
 }
 
@@ -147,7 +205,7 @@ func TestSearch(t *testing.T) {
 	if !strings.Contains(w.status.Text(), "SUPER + SHIFT 1") {
 		t.Fatalf("status does not say where else: %q", w.status.Text())
 	}
-	w.Press(gdk.KEY_Escape)
+	w.Press(gdk.KEY_Escape, 9)
 	if w.search.Text() != "" || has(w, 17, "kc-dim") {
 		t.Fatal("Esc did not clear the search")
 	}
@@ -197,33 +255,48 @@ func TestEscCloses(t *testing.T) {
 	w, win := window(t)
 	closed := false
 	win.ConnectCloseRequest(func() bool { closed = true; return false })
-	w.Press(gdk.KEY_Escape)
+	w.Press(gdk.KEY_Escape, 9)
 	if !closed {
 		t.Fatal("Esc with no search did not close")
 	}
 }
 
-// Keys keep their size: a long description is cut, not widening its key.
+// Keys keep their size, border and all: a long description is cut, a found or
+// shared key's edge is drawn inside it, nothing widens a key.
 func TestKeysKeepTheirSize(t *testing.T) {
-	w, _ := window(t)
-	for i := 0; i < 50; i++ {
-		glibIterate()
-	}
-	for _, layer := range []uint32{hypr.Super, hypr.Super | hypr.Shift, hypr.Super | hypr.Ctrl, hypr.Super | hypr.Alt} {
-		w.mods = layer
-		w.refresh()
-		for i := 0; i < 50; i++ {
+	w, win := window(t, hypr.Bind{Key: "W", Modmask: hypr.Super, Description: "a second bind on SUPER + W"})
+	check := func(state string) {
+		t.Helper()
+		for i := 0; i < 100; i++ {
 			glibIterate()
 		}
 		for code, kv := range w.keys {
 			wantW, wantH := kv.btn.SizeRequest()
-			if got := kv.btn.Width(); got > wantW {
-				t.Errorf("%s: key %d (%q) is %d wide, made %d", model.Mods(layer), code, kv.what.Text(), got, wantW)
-			}
-			if got := kv.btn.Height(); got > wantH {
-				t.Errorf("%s: key %d (%q) is %d tall, made %d", model.Mods(layer), code, kv.what.Text(), got, wantH)
+			a := kv.btn.Allocation()
+			if a.Width() != wantW || a.Height() != wantH {
+				t.Errorf("%s: key %d (%q) is %dx%d, made %dx%d", state, code, kv.what.Text(), a.Width(), a.Height(), wantW, wantH)
 			}
 		}
+	}
+	if !has(w, 17, "kc-shared") {
+		t.Fatal("SUPER + W not drawn shared")
+	}
+	for _, layer := range []uint32{hypr.Super, hypr.Super | hypr.Shift, hypr.Super | hypr.Ctrl, hypr.Super | hypr.Alt} {
+		w.mods = layer
+		w.refresh()
+		check(model.Mods(layer))
+	}
+	w.mods = hypr.Super
+	w.search.SetText("workspace")
+	w.applySearch()
+	check("searching")
+
+	// The details keep one height, however much a key has to say.
+	before := win.Height()
+	w.Select(2)
+	check("selected")
+	if win.Height() != before {
+		t.Errorf("the window went from %d to %d tall with a key selected", before, win.Height())
 	}
 }
 

@@ -84,8 +84,14 @@ func (e *Entry) Combo() string {
 	if e.CatchAll {
 		key = "any key"
 	}
-	if name, ok := mouseNames[strings.ToLower(e.Key)]; ok {
+	if name, ok := wheel[strings.ToLower(e.Key)]; ok {
 		key = name
+	} else if name, ok := buttons[strings.ToLower(e.Key)]; ok {
+		if e.Bind.Mouse {
+			key = name + " drag" // bindm: held and moved
+		} else {
+			key = name + " click"
+		}
 	}
 	var parts []string
 	if m := Mods(e.Layer.Mods); m != "" {
@@ -99,12 +105,11 @@ func (e *Entry) Combo() string {
 	return strings.Join(append(parts, key), " + ")
 }
 
-// mouseNames are the mouse buttons and wheel as a person says them.
-var mouseNames = map[string]string{
-	"mouse:272": "left drag", "mouse:273": "right drag", "mouse:274": "middle drag",
-	"mouse:275": "back drag", "mouse:276": "forward drag",
-	"mouse_down": "wheel down", "mouse_up": "wheel up", "mouse_left": "wheel left", "mouse_right": "wheel right",
-}
+// buttons and wheel are the mouse as a person says it.
+var (
+	buttons = map[string]string{"mouse:272": "left", "mouse:273": "right", "mouse:274": "middle", "mouse:275": "back", "mouse:276": "forward"}
+	wheel   = map[string]string{"mouse_down": "wheel down", "mouse_up": "wheel up", "mouse_left": "wheel left", "mouse_right": "wheel right"}
+)
 
 // Model is a set of binds sorted for showing.
 type Model struct {
