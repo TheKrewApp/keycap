@@ -3,6 +3,17 @@
 Releases are tagged `vX.Y.Z`; each has a GitHub release with the `keycap-linux-x64` binary, and the AUR packages
 `keycap-bin` / `keycap-git` follow.
 
+## 0.1.1 — 2026-12-07
+
+- Keyboards of every size: tenkeyless (80%), 75%, 65% and 60%, ISO and ANSI, beside the full ones. A picker beside
+  the search draws another, and keycap keeps it for the keyboards plugged in (`~/.config/keycap/keyboards.toml`):
+  a keyboard plugged in gets its own, and a YubiKey or a mouse plugged in as well changes nothing. Until picked the
+  keyboard is a full ISO one: few keyboards say which keys they really have (a laptop's says it has them all), so
+  keycap guesses only for one reporting no numpad. `--layout` still chooses one for that time.
+- No more layer buttons: the keyboard shows the SUPER layer, and the layer of the modifiers held while they are.
+- A key pressed shows what it does; keys type into the search only once it is clicked into (it took every key,
+  digits too, before). Esc clears the search, then leaves it, then closes keycap.
+
 ## 0.1.0 — 2026-12-07
 
 The first release: Hyprland's keybinds drawn on a keyboard, in a GTK4 window of its own.
