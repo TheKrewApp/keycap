@@ -33,6 +33,7 @@ func Run(load func() (*model.Model, *layout.Layout, error), grab Grabber) int {
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() {
 		<-stop
+		signal.Reset(syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP) // a second one ends keycap however stuck
 		glib.IdleAdd(func() {
 			leave()
 			app.Quit()

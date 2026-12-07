@@ -7,13 +7,22 @@ import (
 
 type fakeHypr struct {
 	submap string
+	down   bool // the socket fails
 	known  map[string]bool
 	calls  []string
 }
 
-func (f *fakeHypr) Submap() (string, error) { return f.submap, nil }
+func (f *fakeHypr) Submap() (string, error) {
+	if f.down {
+		return "", errors.New("no answer")
+	}
+	return f.submap, nil
+}
 func (f *fakeHypr) SetSubmap(name string) error {
 	f.calls = append(f.calls, name)
+	if f.down {
+		return errors.New("no answer")
+	}
 	if name == "reset" {
 		f.submap = "default"
 		return nil
@@ -61,5 +70,39 @@ func TestGrabWithoutTheSubmap(t *testing.T) {
 	g.Leave()
 	if h.submap != "default" || len(logged) != 1 || len(h.calls) != 1 {
 		t.Fatalf("in %q, logged %v, calls %v", h.submap, logged, h.calls)
+	}
+}
+
+// Entered from another submap, keycap leaves back to it.
+func TestGrabGoesBack(t *testing.T) {
+	h := &fakeHypr{submap: "resize", known: map[string]bool{"keycap": true, "resize": true}}
+	g := &SubmapGrab{Name: "keycap", Client: h}
+	g.Enter()
+	g.Leave()
+	if h.submap != "resize" {
+		t.Fatalf("in %q", h.submap)
+	}
+}
+
+// The answer to entering lost (Hyprland in it all the same), or Hyprland not
+// answering when leaving: the next Leave still takes it out.
+func TestGrabLostAnswers(t *testing.T) {
+	h := &fakeHypr{submap: "default", known: map[string]bool{"keycap": true}}
+	var logged []error
+	g := &SubmapGrab{Name: "keycap", Client: h, Log: func(err error) { logged = append(logged, err) }}
+	h.down = true
+	g.Enter()
+	h.down = false
+	h.submap = "keycap" // it got there
+	h.down = true
+	g.Leave()
+	g.Leave()
+	h.down = false
+	g.Leave()
+	if h.submap != "default" {
+		t.Fatalf("stuck in %q", h.submap)
+	}
+	if len(logged) != 1 {
+		t.Fatalf("logged %v: the same error once", logged)
 	}
 }

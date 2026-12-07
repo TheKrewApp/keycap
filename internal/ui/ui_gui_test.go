@@ -392,3 +392,48 @@ func TestGrabFollowsTheFocus(t *testing.T) {
 		t.Fatal("keys still held after losing the focus")
 	}
 }
+
+// SUPER kept down from SUPER+F1: its press went to the window before, yet a key
+// pressed with it is a combination (GDK says SUPER is held).
+func TestSuperHeldFromBefore(t *testing.T) {
+	w, _ := window(t)
+	w.Sync(gdk.SuperMask)
+	if !w.Press(gdk.KEY_t, 28) || w.selected != 20 {
+		t.Fatal("SUPER + T not shown")
+	}
+	w.Sync(gdk.SuperMask)
+	w.Release(gdk.KEY_Super_L, 133)
+	if w.heldMods() != 0 {
+		t.Fatal("SUPER still held after its release")
+	}
+	// A release that went elsewhere: GDK says nothing is held.
+	w.Press(gdk.KEY_Super_L, 133)
+	w.Sync(0)
+	if w.heldMods() != 0 || w.Press(gdk.KEY_a, 38) {
+		t.Fatal("a SUPER let go of unseen is still held")
+	}
+}
+
+// The key pressed is shown, also with the pointer on another.
+func TestThePressedKeyBeatsThePointer(t *testing.T) {
+	w, _ := window(t)
+	w.hover(30) // A
+	w.Press(gdk.KEY_Super_L, 133)
+	w.Press(gdk.KEY_t, 28)
+	if !strings.Contains(labels(w.details), "Terminal") {
+		t.Fatalf("details: %q", labels(w.details))
+	}
+}
+
+// CTRL while typing a search edits it; with an empty search it shows the key.
+func TestCtrlEditsTheSearch(t *testing.T) {
+	w, _ := window(t)
+	w.Press(gdk.KEY_Control_L, codeCtrlL)
+	if !w.Press(gdk.KEY_a, 38) {
+		t.Fatal("CTRL + A with no search was not shown")
+	}
+	w.search.SetText("vol")
+	if w.Press(gdk.KEY_a, 38) {
+		t.Fatal("CTRL + A while searching was kept from the search")
+	}
+}

@@ -146,8 +146,14 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 
 	keysCtl := gtk.NewEventControllerKey()
 	keysCtl.SetPropagationPhase(gtk.PhaseCapture)
-	keysCtl.ConnectKeyPressed(func(keyval, keycode uint, _ gdk.ModifierType) bool { return w.Press(keyval, keycode) })
-	keysCtl.ConnectKeyReleased(func(keyval, keycode uint, _ gdk.ModifierType) { w.Release(keyval, keycode) })
+	keysCtl.ConnectKeyPressed(func(keyval, keycode uint, state gdk.ModifierType) bool {
+		w.Sync(state)
+		return w.Press(keyval, keycode)
+	})
+	keysCtl.ConnectKeyReleased(func(keyval, keycode uint, state gdk.ModifierType) {
+		w.Sync(state)
+		w.Release(keyval, keycode)
+	})
 	win.AddController(keysCtl)
 	win.NotifyProperty("is-active", func() { w.Active(win.IsActive()) })
 
@@ -282,6 +288,48 @@ func modOf(keyval uint) uint32 {
 	return 0
 }
 
+// masks are GDK's modifier states for the modifiers keycap shows. AltGr is
+// Mod5, not ALT, so it is not among them.
+var masks = []struct {
+	gdk gdk.ModifierType
+	mod uint32
+}{
+	{gdk.SuperMask, hypr.Super}, {gdk.ShiftMask, hypr.Shift},
+	{gdk.ControlMask, hypr.Ctrl}, {gdk.AltMask, hypr.Alt},
+}
+
+// heldElsewhere keys a modifier GDK says is held whose press keycap never saw:
+// held when keycap got the keyboard (SUPER kept down from SUPER+F1).
+const heldElsewhere = 1 << 16
+
+// Sync makes the modifiers held what GDK says they are, as a key event comes
+// (the state from before it): one held since before keycap had the keyboard is
+// added, one let go of unseen (its release went elsewhere) is dropped.
+func (w *Window) Sync(state gdk.ModifierType) {
+	changed := false
+	for _, m := range masks {
+		on := state&m.gdk != 0
+		has := false
+		for k, held := range w.held {
+			if held != m.mod {
+				continue
+			}
+			if !on {
+				delete(w.held, k)
+				changed = true
+			}
+			has = true
+		}
+		if on && !has {
+			w.held[heldElsewhere+uint(m.mod)] = m.mod
+			changed = true
+		}
+	}
+	if changed {
+		w.refresh()
+	}
+}
+
 // Active is told when the window gains or loses the keyboard: keycap takes it
 // from Hyprland's binds only while it has it. A key let go of in another window
 // never comes back released here, so none is held after.
@@ -321,8 +369,12 @@ func (w *Window) Press(keyval, keycode uint) bool {
 		w.refresh()
 		return false
 	}
-	if _, drawn := w.keys[code]; drawn && w.heldMods()&combo != 0 {
+	held := w.heldMods()
+	// CTRL alone while typing a search edits it (CTRL+A, CTRL+Backspace, ...).
+	editing := held&combo == hypr.Ctrl && w.search.Text() != ""
+	if _, drawn := w.keys[code]; drawn && held&combo != 0 && !editing {
 		w.selected = code
+		w.hovered = 0 // the key pressed is shown, not the one pointed at
 		w.refresh()
 		return true
 	}
@@ -343,8 +395,13 @@ func (w *Window) Press(keyval, keycode uint) bool {
 func (w *Window) Release(keyval, keycode uint) {
 	code := int(keycode) - 8
 	_, held := w.held[keycode]
-	if held || w.down[code] {
+	m := modOf(keyval)
+	_, before := w.held[heldElsewhere+uint(m)]
+	if held || w.down[code] || m != 0 && before {
 		delete(w.held, keycode)
+		if m != 0 {
+			delete(w.held, heldElsewhere+uint(m))
+		}
 		delete(w.down, code)
 		w.refresh()
 	}

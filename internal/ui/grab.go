@@ -14,44 +14,53 @@ type SubmapClient interface {
 type SubmapGrab struct {
 	Name   string
 	Client SubmapClient
-	Log    func(error) // told what went wrong; nil: nothing
-	in     bool
+	Log    func(error) // told what went wrong, once each; nil: nothing
+	tried  bool        // Enter asked for the submap: Hyprland may be in it even if the answer was lost
+	back   string      // the submap Hyprland was in before: left back to it
+	said   string
 }
 
-// Enter puts Hyprland in the submap.
+// Enter puts Hyprland in the submap, from the one it is in (kept to go back to).
 func (g *SubmapGrab) Enter() {
-	if g.in {
+	if g.tried {
 		return
 	}
+	g.back = "reset"
+	if now, err := g.Client.Submap(); err == nil && now != "default" && now != g.Name && now != "" {
+		g.back = now
+	}
+	g.tried = true
 	if err := g.Client.SetSubmap(g.Name); err != nil {
 		g.log(err)
-		return
 	}
-	g.in = true
 }
 
-// Leave takes Hyprland out of it, if it is still in it: a submap another
-// entered since is left alone.
+// Leave takes Hyprland back to the submap it was in, if it is still in keycap's:
+// a submap another entered since is left alone. Should that fail, the next
+// Leave tries again.
 func (g *SubmapGrab) Leave() {
-	if !g.in {
+	if !g.tried {
 		return
 	}
-	g.in = false
 	now, err := g.Client.Submap()
 	if err != nil {
 		g.log(err)
 		return
 	}
-	if now != g.Name {
-		return
+	if now == g.Name {
+		if err := g.Client.SetSubmap(g.back); err != nil {
+			if err := g.Client.SetSubmap("reset"); err != nil {
+				g.log(err)
+				return
+			}
+		}
 	}
-	if err := g.Client.SetSubmap("reset"); err != nil {
-		g.log(err)
-	}
+	g.tried = false
 }
 
 func (g *SubmapGrab) log(err error) {
-	if g.Log != nil {
+	if g.Log != nil && err.Error() != g.said {
+		g.said = err.Error()
 		g.Log(err)
 	}
 }
