@@ -110,22 +110,43 @@ func TestSuperLayerFirst(t *testing.T) {
 	}
 }
 
-func TestChips(t *testing.T) {
+// No buttons choose the layer: SUPER's shows, else the modifiers held.
+func TestNoChips(t *testing.T) {
 	w, _ := window(t)
-	w.chips[hypr.Shift].SetActive(true)
-	if w.Layer().Mods != hypr.Super|hypr.Shift {
+	if w.Layer().Mods != hypr.Super {
 		t.Fatalf("layer %v", w.Layer())
 	}
-	if w.keys[2].what.Text() != "Move window to workspace 1" {
-		t.Fatalf("SUPER + SHIFT + 1 shows %q", w.keys[2].what.Text())
+	w.Press(gdk.KEY_Shift_L, codeShiftL)
+	if w.Layer().Mods != hypr.Shift || !has(w, 42, "kc-mod") {
+		t.Fatalf("layer %v", w.Layer())
 	}
-	if !has(w, 42, "kc-mod") {
-		t.Fatal("Shift not lit")
+}
+
+// A key pressed with the search not clicked into shows what it does; it does
+// not type. Clicked into, it types; Esc leaves the search, then closes.
+func TestKeysTypeOnlyIntoAClickedSearch(t *testing.T) {
+	w, _ := window(t)
+	if !w.Press(gdk.KEY_3, 12) { // 3: evdev 4
+		t.Fatal("3 went on to the search")
 	}
-	w.chips[hypr.Super].SetActive(false)
-	w.chips[hypr.Shift].SetActive(false)
-	if w.Layer().Mods != 0 || !has(w, 99, "kc-bound") { // PrtSc alone
-		t.Fatalf("no modifier: %v, PrtSc %v", w.Layer(), has(w, 99, "kc-bound"))
+	if w.selected != 4 || !strings.Contains(labels(w.details), "Switch to workspace 3") {
+		t.Fatalf("details: %q", labels(w.details))
+	}
+	w.search.GrabFocus()
+	if !w.searchFocused() {
+		t.Skip("no focus on this display")
+	}
+	if w.Press(gdk.KEY_3, 12) {
+		t.Fatal("3 kept from the search clicked into")
+	}
+	w.Press(gdk.KEY_Super_L, 133)
+	if !w.Press(gdk.KEY_t, 28) || w.selected != 20 {
+		t.Fatal("SUPER + T in the search not shown")
+	}
+	w.Release(gdk.KEY_Super_L, 133)
+	w.Press(gdk.KEY_Escape, 9)
+	if w.searchFocused() {
+		t.Fatal("Esc did not leave the search")
 	}
 }
 
@@ -266,7 +287,7 @@ func TestDetails(t *testing.T) {
 		t.Fatal("not marked selected")
 	}
 	w.Select(17)
-	if w.selected != 0 || !strings.Contains(labels(w.details), "Point at a key") {
+	if w.selected != 0 || !strings.Contains(labels(w.details), "Press a key") {
 		t.Fatal("selecting again did not unpin")
 	}
 }
@@ -383,15 +404,6 @@ func TestACombinationShowsWhatItDoes(t *testing.T) {
 	}
 }
 
-// SHIFT alone types: a capital goes on to the search.
-func TestShiftTypes(t *testing.T) {
-	w, _ := window(t)
-	w.Press(gdk.KEY_Shift_L, codeShiftL)
-	if w.Press(gdk.KEY_A, 38) {
-		t.Fatal("SHIFT + A was kept from the search")
-	}
-}
-
 type grabCalls struct{ calls []string }
 
 func (g *grabCalls) Enter() { g.calls = append(g.calls, "enter") }
@@ -429,7 +441,7 @@ func TestSuperHeldFromBefore(t *testing.T) {
 	// A release that went elsewhere: GDK says nothing is held.
 	w.Press(gdk.KEY_Super_L, 133)
 	w.Sync(0)
-	if w.heldMods() != 0 || w.Press(gdk.KEY_a, 38) {
+	if w.heldMods() != 0 || w.Layer().Mods != hypr.Super {
 		t.Fatal("a SUPER let go of unseen is still held")
 	}
 }
@@ -442,18 +454,5 @@ func TestThePressedKeyBeatsThePointer(t *testing.T) {
 	w.Press(gdk.KEY_t, 28)
 	if !strings.Contains(labels(w.details), "Terminal") {
 		t.Fatalf("details: %q", labels(w.details))
-	}
-}
-
-// CTRL while typing a search edits it; with an empty search it shows the key.
-func TestCtrlEditsTheSearch(t *testing.T) {
-	w, _ := window(t)
-	w.Press(gdk.KEY_Control_L, codeCtrlL)
-	if !w.Press(gdk.KEY_a, 38) {
-		t.Fatal("CTRL + A with no search was not shown")
-	}
-	w.search.SetText("vol")
-	if w.Press(gdk.KEY_a, 38) {
-		t.Fatal("CTRL + A while searching was kept from the search")
 	}
 }

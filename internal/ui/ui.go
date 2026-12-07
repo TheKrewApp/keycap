@@ -1,4 +1,4 @@
-// Package ui is keycap's window: modifier chips, the keyboard with what each
+// Package ui is keycap's window: the keyboard with what each
 // key does in the layer chosen, the details of a key, and search.
 package ui
 
@@ -46,17 +46,17 @@ type Window struct {
 	win    *gtk.Window
 	m      *model.Model
 	l      *layout.Layout
-	mods   uint32          // the layer the chips choose
+	mods   uint32          // the layer shown when no modifier is held: SUPER's
 	held   map[uint]uint32 // modifier keys held down now, by keycode: their layer is shown instead
 	down   map[int]bool    // keys held down now (evdev codes): drawn pressed
-	chips  map[uint32]*gtk.ToggleButton
 	status *gtk.Label
 	search *gtk.SearchEntry
 	keys   map[int]*keyView
 	order  []int // codes, in the layout's order
 
 	selected int // the key clicked or entered: its details stay
-	hovered  int // the key under the pointer or with focus
+	hovered  int // the key under the pointer
+	board    *gtk.Fixed
 
 	details  *gtk.Box
 	other    []*stripItem // binds listed below the keyboard: in submaps, of the mouse
@@ -80,39 +80,20 @@ type stripItem struct {
 
 // New fills win with the window for m drawn on l.
 func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
-	w := &Window{win: win, m: m, l: l, mods: hypr.Super, held: map[uint]uint32{}, down: map[int]bool{}, chips: map[uint32]*gtk.ToggleButton{}, keys: map[int]*keyView{}}
+	w := &Window{win: win, m: m, l: l, mods: hypr.Super, held: map[uint]uint32{}, down: map[int]bool{}, keys: map[int]*keyView{}}
 	win.AddCSSClass("keycap")
 	w.Root = gtk.NewBox(gtk.OrientationVertical, 10)
 	w.Root.AddCSSClass("kc-root")
 
 	top := gtk.NewBox(gtk.OrientationHorizontal, 6)
-	for _, s := range model.Shown {
-		mask := s.Mask
-		chip := gtk.NewToggleButtonWithLabel(s.Name)
-		chip.AddCSSClass("kc-chip")
-		chip.SetFocusOnClick(false)
-		chip.SetActive(w.mods&mask != 0)
-		chip.ConnectToggled(func() {
-			if chip.Active() {
-				w.mods |= mask
-			} else {
-				w.mods &^= mask
-			}
-			w.refresh()
-		})
-		w.chips[mask] = chip
-		top.Append(chip)
-	}
 	w.status = gtk.NewLabel("")
 	w.status.AddCSSClass("kc-status")
 	w.status.SetHExpand(true)
 	w.status.SetXAlign(0)
-	w.status.SetMarginStart(8)
 	top.Append(w.status)
 	w.search = gtk.NewSearchEntry()
 	w.search.SetPlaceholderText("Search: browser, workspace 3…")
 	w.search.SetWidthChars(28)
-	w.search.SetKeyCaptureWidget(win)
 	w.search.ConnectSearchChanged(w.applySearch)
 	top.Append(w.search)
 	w.Root.Append(top)
@@ -122,6 +103,10 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	board.SetSizeRequest(int(l.W*unit), int(l.H*unit))
 	board.SetHAlign(gtk.AlignCenter)
 	board.SetVExpand(false) // the window's spare height is not the keyboard's
+	// The keyboard holds the focus, not the search: GTK would give it the first
+	// widget that takes it, the search box, and every key would type there.
+	board.SetFocusable(true)
+	w.board = board
 	for _, k := range l.Keys {
 		kv := w.keyView(k)
 		board.Put(kv.btn, k.X*unit, k.Y*unit)
@@ -158,6 +143,7 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	win.NotifyProperty("is-active", func() { w.Active(win.IsActive()) })
 
 	win.SetChild(w.Root)
+	board.GrabFocus() // once it is in the window
 	w.refresh()
 	return w
 }
@@ -198,18 +184,22 @@ func (w *Window) keyView(k layout.Key) *keyView {
 	kv.btn.SetChild(box)
 
 	code := k.Code
-	kv.btn.ConnectClicked(func() { w.Select(code) })
+	// Keys never take the focus (a key pressed shows itself, no moving between
+	// them); clicking one leaves the search, as if the keyboard were clicked.
+	kv.btn.SetFocusable(false)
+	kv.btn.SetFocusOnClick(false)
+	kv.btn.ConnectClicked(func() {
+		w.board.GrabFocus()
+		w.Select(code)
+	})
 	motion := gtk.NewEventControllerMotion()
 	motion.ConnectEnter(func(_, _ float64) { w.hover(code) })
 	motion.ConnectLeave(func() { w.hover(0) })
 	kv.btn.AddController(motion)
-	focus := gtk.NewEventControllerFocus()
-	focus.ConnectEnter(func() { w.hover(code) })
-	kv.btn.AddController(focus)
 	return kv
 }
 
-// inSubmaps are the keyboard binds of submaps: no chips choose a submap yet, so
+// inSubmaps are the keyboard binds of submaps: no layer shown is a submap, so
 // they are listed apart rather than left out.
 func inSubmaps(m *model.Model) []*model.Entry {
 	var out []*model.Entry
@@ -264,7 +254,7 @@ func (w *Window) heldMods() uint32 {
 	return m
 }
 
-// Layer is the layer shown: the modifiers held, else the chips'.
+// Layer is the layer shown: the modifiers held, else SUPER's.
 func (w *Window) Layer() model.Layer {
 	if m := w.heldMods(); m != 0 {
 		return model.Layer{Mods: m}
@@ -350,9 +340,15 @@ func (w *Window) Active(on bool) {
 	}
 }
 
-// combo are the modifiers that make a key press a combination to show, not
-// typing: SHIFT alone types capitals into the search.
-const combo = hypr.Super | hypr.Ctrl | hypr.Alt
+// searchFocused says the search box was clicked into: keys type there.
+func (w *Window) searchFocused() bool {
+	f := w.win.Focus()
+	if f == nil {
+		return false
+	}
+	fw := gtk.BaseWidget(f) // the entry's text inside it, as a rule
+	return fw.Native() == gtk.BaseWidget(w.search).Native() || fw.IsAncestor(w.search)
+}
 
 // Press handles a key pressed in the window. Every key is drawn pressed while
 // held; a modifier shows its layer while held; a key pressed with SUPER, CTRL or
@@ -369,19 +365,23 @@ func (w *Window) Press(keyval, keycode uint) bool {
 		w.refresh()
 		return false
 	}
-	held := w.heldMods()
-	// CTRL alone while typing a search edits it (CTRL+A, CTRL+Backspace, ...).
-	editing := held&combo == hypr.Ctrl && w.search.Text() != ""
-	if _, drawn := w.keys[code]; drawn && held&combo != 0 && !editing {
+	// Keys go to the search only once it is clicked into (CTRL+A and the like
+	// too); SUPER or ALT held still shows the combination. Else a key pressed
+	// shows what it does.
+	typing := w.searchFocused() && w.heldMods()&(hypr.Super|hypr.Alt) == 0
+	if _, drawn := w.keys[code]; drawn && !typing && keyval != gdk.KEY_Escape {
 		w.selected = code
 		w.hovered = 0 // the key pressed is shown, not the one pointed at
 		w.refresh()
 		return true
 	}
 	if keyval == gdk.KEY_Escape {
+		// Esc clears the search, then leaves it, then closes keycap.
 		if w.search.Text() != "" {
 			w.search.SetText("")
 			w.applySearch()
+		} else if w.searchFocused() {
+			w.win.SetFocus(nil)
 		} else {
 			w.win.Close()
 		}
@@ -443,7 +443,7 @@ func (w *Window) applySearch() {
 // typed since (search-changed comes a moment after the typing).
 func (w *Window) searching() bool { return strings.TrimSpace(w.q) != "" }
 
-// refresh draws the layer shown: keys, chips, status, the strips, details.
+// refresh draws the layer shown: keys, status, the strips, details.
 func (w *Window) refresh() {
 	layer := w.Layer()
 	lit := map[int]bool{}
@@ -575,7 +575,7 @@ func (w *Window) showDetails() {
 		code = w.selected
 	}
 	if code == 0 {
-		hint := gtk.NewLabel("Point at a key, or pick one with the arrows, to see what it does. Hold SUPER, SHIFT, CTRL or ALT to see that layer.")
+		hint := gtk.NewLabel("Press a key, or point at one, to see what it does. Hold SUPER, SHIFT, CTRL or ALT to see that layer. Click the search box to search.")
 		hint.AddCSSClass("kc-hint")
 		hint.SetXAlign(0)
 		hint.SetWrap(true)

@@ -11,10 +11,11 @@ just build
 ./keycap --layout ansi-104         # another keyboard: ansi-104, iso-105
 ```
 
-In the window: the chips choose the layer (SUPER at first), and holding SUPER, SHIFT,
-CTRL or ALT shows theirs while held. Point at a key or move with the arrows for its
-details; click it (or Enter) to keep them. Type to search. Esc clears the search, or
-closes. Binds whose key isn't drawn, and the mouse's, are listed below the keyboard.
+In the window: the keyboard shows the SUPER layer, and holding SUPER, SHIFT, CTRL or
+ALT shows theirs while held. Press a key, or point at one, for its details; click it to
+keep them. Click the search box to search (keys type there only then); Esc clears the
+search, then leaves it, then closes. Binds of submaps and of the mouse are listed
+below the keyboard.
 
 `just test` and `just lint` run without a display or Hyprland: the tests use answers
 recorded in `testdata/`. `just gui-test` opens the window on a display of its own

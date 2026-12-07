@@ -51,7 +51,7 @@ apart from spot, so spot doesn't grow (written 2026-12-06; not started).
 - **Keyboard:** keys drawn in units (1u = 1 key width). A key bound in the current
   layer is filled and labelled with a short description. Unbound keys are dim, so
   free combinations are visible.
-- **Details:** hovering or selecting a key (arrows, Tab) shows the full description,
+- **Details:** hovering, pressing or clicking a key shows the full description,
   the dispatcher and arg, and flags (locked, repeat, release). It also lists the
   same key under other modifier layers.
 - **Search:** typing filters by description and highlights the matching keys across
