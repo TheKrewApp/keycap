@@ -1,0 +1,16 @@
+# A full-size US keyboard. Each row is one line of keys, left to right:
+#   NAME        a key, by the keysym it types on a US layout (as Hyprland names it)
+#   #N          a key by its evdev code, for one without a name
+#   KEY:W       W units wide (1 by default); KEY:WxH also H units tall, reaching down
+#   _W          an empty gap W units wide
+# An empty row is half a unit of space.
+name = "US ANSI, 104 keys"
+rows = [
+  "Escape _1 F1 F2 F3 F4 _0.5 F5 F6 F7 F8 _0.5 F9 F10 F11 F12 _0.25 Print Scroll_Lock Pause",
+  "",
+  "grave 1 2 3 4 5 6 7 8 9 0 minus equal BackSpace:2 _0.25 Insert Home Prior _0.25 Num_Lock KP_Divide KP_Multiply KP_Subtract",
+  "Tab:1.5 Q W E R T Y U I O P bracketleft bracketright backslash:1.5 _0.25 Delete End Next _0.25 KP_7 KP_8 KP_9 KP_Add:1x2",
+  "Caps_Lock:1.75 A S D F G H J K L semicolon apostrophe Return:2.25 _3.5 KP_4 KP_5 KP_6",
+  "Shift_L:2.25 Z X C V B N M comma period slash Shift_R:2.75 _1.25 Up _1.25 KP_1 KP_2 KP_3 KP_Enter:1x2",
+  "Control_L:1.25 Super_L:1.25 Alt_L:1.25 space:6.25 Alt_R:1.25 Super_R:1.25 Menu:1.25 Control_R:1.25 _0.25 Left Down Right _0.25 KP_0:2 KP_Decimal",
+]

@@ -120,10 +120,18 @@ display.
 8. Review on each branch, release 0.1.0, AUR packages as spot's (`keycap-bin`,
    `keycap-git`). A GitHub/GitLab repo only when asked.
 
-## Open questions (for the start)
+## Decided
 
-- The name: keycap?
-- The laptop's exact physical keyboard: ISO with or without a numpad. Check it, or
-  get a photo, before step 3.
-- SUPER+F1 for keycap and SUPER+SHIFT+F1 for the table (the order chosen before), or
-  the other way round?
+- The name is keycap: a private repo, TheKrewApp/keycap (2026-12-07).
+- SUPER+F1 opens keycap, and SUPER+SHIFT+F1 the table.
+
+## Progress
+
+- Steps 1–4 done, except the laptop's own layout: `--list` prints the layers as they
+  will be drawn, and ansi-104 and iso-105 are built in.
+- Layouts are written by key name (`Tab:1.5`), not by code as planned above.
+
+## Open
+
+- The laptop's exact physical keyboard: ISO with or without a numpad, and where the Fn
+  row's media keys are. Check it, or get a photo, before the `iso-laptop` layout.
