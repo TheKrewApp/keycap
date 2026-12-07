@@ -51,7 +51,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	picks, err := kbd.LoadPicks()
 	if err != nil {
-		fmt.Fprintln(stderr, "keycap:", err)
+		fmt.Fprintln(stderr, "keycap:", err, "(a pick writes it anew)")
 	}
 	name := kbd.Choose(*lay, picks, kbs, "iso-105", layout.Has)
 	l, err := layout.Builtin(name)

@@ -79,10 +79,11 @@ func Run(load func() ([]hypr.Bind, error), board Board, grab Grabber) int {
 						board.log(err)
 						return
 					}
-					if board.Save != nil {
-						if err := board.Save(picked); err != nil {
-							board.log(err)
-						}
+					if board.Save == nil {
+						w.Warn("not kept for next time: keycap's keyboards file did not read")
+					} else if err := board.Save(picked); err != nil {
+						board.log(err)
+						w.Warn("not kept for next time: " + err.Error())
 					}
 				})
 			})

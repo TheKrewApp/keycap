@@ -111,7 +111,42 @@ func TestPicks(t *testing.T) {
 	if err := os.WriteFile(path, []byte("layouts = 3"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path); err == nil {
-		t.Fatal("a broken file read")
+	p, err = Load(path)
+	if err == nil || p == nil || len(p.Layouts) != 0 {
+		t.Fatal("a broken file read, or gave no picks to write anew")
+	}
+	if err := p.Save(ID(laptop), "iso-65"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = Load(path); err != nil || p.Layouts[ID(laptop)] != "iso-65" {
+		t.Fatal("not written anew", err)
+	}
+}
+
+// A YubiKey or a mouse plugged in as well: the laptop's pick holds. A docked
+// keyboard's pick (more of those present) wins over it.
+func TestPickOfTheMost(t *testing.T) {
+	p, _ := Load(filepath.Join(t.TempDir(), "k.toml"))
+	all := func(string) bool { return true }
+	p.Layouts = map[string]string{"AT": "iso-tkl", "AT + K2": "ansi-75"}
+	full := main(append(append(append([]int{}, fkeys...), nav...), keypad...)...) // says it has all: no guess
+	at, k2, other := kb("AT", full...), kb("K2", full...), kb("Some keypad", full...)
+	for _, c := range []struct {
+		kbs  []Keyboard
+		want string
+	}{
+		{[]Keyboard{at, other}, "iso-tkl"},
+		{[]Keyboard{at, k2, other}, "ansi-75"},
+		{[]Keyboard{k2}, "iso-105"},
+	} {
+		if l := Choose("", p, c.kbs, "iso-105", all); l != c.want {
+			t.Errorf("%s: %q, want %q", ID(c.kbs), l, c.want)
+		}
+	}
+	if (Keyboard{}).Has(30) {
+		t.Fatal("a keyboard of nothing has A")
+	}
+	if len(Parse("N: Name=\"Razer Mouse Keyboard\"\nB: KEY="+at.keys.Text(16)+"\n")) != 0 {
+		t.Fatal("a mouse's keyboard part counted")
 	}
 }

@@ -488,3 +488,33 @@ func TestPicker(t *testing.T) {
 		t.Fatal("keys do not reach the new window")
 	}
 }
+
+// Esc out of the search gives the keys back to the keyboard: the focus goes to
+// it, not nowhere (where a key would reach no handler of the content).
+func TestEscOutOfTheSearchFocusesTheKeyboard(t *testing.T) {
+	w, win := window(t)
+	w.search.GrabFocus()
+	if !w.searchFocused() {
+		t.Skip("no focus on this display")
+	}
+	w.Press(gdk.KEY_Escape, 9)
+	if !w.board.IsFocus() || w.searchFocused() {
+		t.Fatal("the keyboard does not have the focus")
+	}
+	_ = win
+}
+
+// Keys in the picker are its own: Esc closes its list, not keycap.
+func TestPickerKeepsItsKeys(t *testing.T) {
+	w, win := window(t)
+	closed := false
+	win.ConnectCloseRequest(func() bool { closed = true; return false })
+	w.AddPicker([]string{"iso-105"}, []string{"ISO"}, "iso-105", func(string) {})
+	w.picker.GrabFocus()
+	if !w.focusIn(w.picker) {
+		t.Skip("no focus on this display")
+	}
+	if w.Press(gdk.KEY_Escape, 9) || w.Press(gdk.KEY_Down, 116) || closed {
+		t.Fatal("keycap took the picker's keys")
+	}
+}

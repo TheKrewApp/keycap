@@ -43,20 +43,21 @@ type Window struct {
 	// is not: Hyprland's binds then rest, and every key comes to keycap.
 	Grab Grabber
 
-	Root   *gtk.Box
-	win    *gtk.Window
-	picker *gtk.DropDown         // the keyboard picker, if there is one
-	top    *gtk.Box              // the bar above the keyboard: status, picker, search
-	active coreglib.SignalHandle // the window's is-active, told to this one until Close
-	m      *model.Model
-	l      *layout.Layout
-	mods   uint32          // the layer shown when no modifier is held: SUPER's
-	held   map[uint]uint32 // modifier keys held down now, by keycode: their layer is shown instead
-	down   map[int]bool    // keys held down now (evdev codes): drawn pressed
-	status *gtk.Label
-	search *gtk.SearchEntry
-	keys   map[int]*keyView
-	order  []int // codes, in the layout's order
+	Root    *gtk.Box
+	win     *gtk.Window
+	picker  *gtk.DropDown           // the keyboard picker, if there is one
+	top     *gtk.Box                // the bar above the keyboard: status, picker, search
+	keysCtl *gtk.EventControllerKey // on the window, taken off by Close
+	active  coreglib.SignalHandle   // the window's is-active, told to this one until Close
+	m       *model.Model
+	l       *layout.Layout
+	mods    uint32          // the layer shown when no modifier is held: SUPER's
+	held    map[uint]uint32 // modifier keys held down now, by keycode: their layer is shown instead
+	down    map[int]bool    // keys held down now (evdev codes): drawn pressed
+	status  *gtk.Label
+	search  *gtk.SearchEntry
+	keys    map[int]*keyView
+	order   []int // codes, in the layout's order
 
 	selected int // the key clicked or entered: its details stay
 	hovered  int // the key under the pointer
@@ -144,9 +145,10 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 		w.Sync(state)
 		w.Release(keyval, keycode)
 	})
-	// On the content, not the window: a layout picked builds the content anew,
-	// and the old one's handlers go with it (Close).
-	w.Root.AddController(keysCtl)
+	// On the window, which gets every key even with nothing focused; Close takes
+	// it off when a layout picked builds the content anew.
+	win.AddController(keysCtl)
+	w.keysCtl = keysCtl
 	w.active = win.NotifyProperty("is-active", func() { w.Active(win.IsActive()) })
 
 	win.SetChild(w.Root)
@@ -159,6 +161,12 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 // window's focus is no longer told to it. The grab stays as it is.
 func (w *Window) Close() {
 	w.win.HandlerDisconnect(w.active)
+	w.win.RemoveController(w.keysCtl)
+}
+
+// Warn says something went wrong, in place of the status until it next changes.
+func (w *Window) Warn(msg string) {
+	w.status.SetText("⚠ " + msg)
 }
 
 // AddPicker puts the keyboard picker beside the search: names are the layouts,
@@ -372,13 +380,19 @@ func (w *Window) Active(on bool) {
 }
 
 // searchFocused says the search box was clicked into: keys type there.
-func (w *Window) searchFocused() bool {
+func (w *Window) searchFocused() bool { return w.focusIn(w.search) }
+
+// focusIn says the focus is in a widget, or in what it opened (a popover).
+func (w *Window) focusIn(in gtk.Widgetter) bool {
 	f := w.win.Focus()
-	if f == nil {
+	if f == nil || in == nil {
 		return false
 	}
-	fw := gtk.BaseWidget(f) // the entry's text inside it, as a rule
-	return fw.Native() == gtk.BaseWidget(w.search).Native() || fw.IsAncestor(w.search)
+	// The same widget (one GObject), or one inside it: the entry's text, as a rule.
+	if coreglib.InternObject(f).Native() == coreglib.InternObject(in).Native() {
+		return true
+	}
+	return gtk.BaseWidget(f).IsAncestor(in)
 }
 
 // Press handles a key pressed in the window. Every key is drawn pressed while
@@ -387,6 +401,9 @@ func (w *Window) searchFocused() bool {
 // Anything else goes on (typing, to the search). Keys are told apart by
 // keycode: both Shifts held, one let go, is still SHIFT.
 func (w *Window) Press(keyval, keycode uint) bool {
+	if w.picker != nil && w.focusIn(w.picker) {
+		return false // the picker's list, open: its arrows, Enter and Esc
+	}
 	code := int(keycode) - 8 // XKB keycodes are evdev's + 8
 	if _, drawn := w.keys[code]; drawn {
 		w.down[code] = true
@@ -412,7 +429,7 @@ func (w *Window) Press(keyval, keycode uint) bool {
 			w.search.SetText("")
 			w.applySearch()
 		} else if w.searchFocused() {
-			w.win.SetFocus(nil)
+			w.board.GrabFocus() // keys show the keyboard again
 		} else {
 			w.win.Close()
 		}
