@@ -211,24 +211,44 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-func TestSearchFiltersTheOtherKeys(t *testing.T) {
+func TestSearchFiltersTheMouse(t *testing.T) {
 	w, _ := window(t)
-	w.search.SetText("brightness")
+	w.search.SetText("scroll")
 	w.applySearch()
 	shown := 0
 	for _, it := range w.other {
-		if it.e.Mouse && it.strip.Visible() {
-			t.Error("the mouse strip is shown, nothing in it found")
-		}
 		if it.child.Visible() {
 			shown++
-			if !strings.Contains(strings.ToLower(it.e.Label()), "brightness") {
+			if !strings.Contains(strings.ToLower(it.e.Label()), "scroll") {
 				t.Errorf("%s shown", it.e.Label())
 			}
 		}
 	}
 	if shown == 0 {
-		t.Fatal("no brightness keys among the other keys")
+		t.Fatal("no scroll binds among the mouse's")
+	}
+	w.search.SetText("workspace 3")
+	w.applySearch()
+	for _, it := range w.other {
+		if it.strip.Visible() {
+			t.Fatal("the mouse strip is shown, nothing in it found")
+		}
+	}
+}
+
+// The media keys are not drawn (their icons are on the keys): not listed, and
+// not found.
+func TestNoOtherKeys(t *testing.T) {
+	w, _ := window(t)
+	for _, it := range w.other {
+		if !it.e.Mouse && it.e.Submap == "" {
+			t.Fatalf("%s listed", it.e.Label())
+		}
+	}
+	w.search.SetText("brightness")
+	w.applySearch()
+	if len(w.query) != 0 || !strings.Contains(w.status.Text(), "0 found") {
+		t.Fatalf("found %d: %q", len(w.query), w.status.Text())
 	}
 }
 

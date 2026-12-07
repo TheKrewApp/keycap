@@ -4,6 +4,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
@@ -58,7 +59,7 @@ type Window struct {
 	hovered  int // the key under the pointer or with focus
 
 	details  *gtk.Box
-	other    []*stripItem // binds with no key drawn
+	other    []*stripItem // binds listed below the keyboard: in submaps, of the mouse
 	q        string       // the search last run: what query and matching are of
 	query    []*model.Entry
 	matching map[*model.Entry]bool
@@ -109,7 +110,7 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	w.status.SetMarginStart(8)
 	top.Append(w.status)
 	w.search = gtk.NewSearchEntry()
-	w.search.SetPlaceholderText("Search: volume, workspace 3…")
+	w.search.SetPlaceholderText("Search: browser, workspace 3…")
 	w.search.SetWidthChars(28)
 	w.search.SetKeyCaptureWidget(win)
 	w.search.ConnectSearchChanged(w.applySearch)
@@ -140,7 +141,6 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	detailsBox.SetChild(w.details)
 	w.Root.Append(detailsBox)
 
-	w.Root.Append(w.strip("Other keys (not on "+l.Name+")", m.Unplaced(l.Has)))
 	w.Root.Append(w.strip("In submaps", inSubmaps(m)))
 	w.Root.Append(w.strip("Mouse", m.Mouse()))
 
@@ -427,7 +427,11 @@ func (w *Window) hover(code int) {
 // applySearch marks what the search finds.
 func (w *Window) applySearch() {
 	w.q = w.search.Text()
-	w.query = w.m.Search(w.q)
+	// Binds on keys not drawn (the media keys: their icons are on the keys)
+	// are not shown, so not found either.
+	w.query = slices.DeleteFunc(w.m.Search(w.q), func(e *model.Entry) bool {
+		return !e.Mouse && e.Submap == "" && !(e.Code != 0 && w.l.Has(e.Code))
+	})
 	w.matching = map[*model.Entry]bool{}
 	for _, e := range w.query {
 		w.matching[e] = true
@@ -549,7 +553,7 @@ func (w *Window) elsewhere() string {
 		}
 	}
 	if len(parts) == 0 {
-		return "the rest not on a key drawn"
+		return "the rest listed below"
 	}
 	return strings.Join(parts, ", ")
 }
