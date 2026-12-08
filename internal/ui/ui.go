@@ -96,8 +96,20 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	w.status.SetHExpand(true)
 	w.status.SetXAlign(0)
 	// Cut short, not wider than the keyboard: a search's list of the other
-	// layers can be long, and the window would grow off the screen.
+	// layers can be long, and the window would grow off the screen. Its least
+	// and its natural width both stay small (the window takes the natural);
+	// it fills the bar all the same.
 	w.status.SetEllipsize(pango.EllipsizeEnd)
+	w.status.SetMaxWidthChars(1)
+	// The whole of it on pointing, only when cut short.
+	w.status.SetHasTooltip(true)
+	w.status.ConnectQueryTooltip(func(_, _ int, _ bool, tip *gtk.Tooltip) bool {
+		if !w.status.Layout().IsEllipsized() {
+			return false
+		}
+		tip.SetText(w.status.Text())
+		return true
+	})
 	top.Append(w.status)
 	w.search = gtk.NewSearchEntry()
 	w.search.SetPlaceholderText("Search: browser, workspace 3…")
@@ -170,7 +182,6 @@ func (w *Window) Close() {
 // Warn says something went wrong, in place of the status until it next changes.
 func (w *Window) Warn(msg string) {
 	w.status.SetText("⚠ " + msg)
-	w.status.SetTooltipText("⚠ " + msg)
 }
 
 // AddPicker puts the keyboard picker beside the search: names are the layouts,
@@ -587,7 +598,6 @@ func (w *Window) refresh() {
 		}
 	}
 	w.status.SetText(status)
-	w.status.SetTooltipText(status) // the whole of it, when cut short
 	w.showDetails()
 }
 
