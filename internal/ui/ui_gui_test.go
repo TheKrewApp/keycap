@@ -232,6 +232,25 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// A search finding binds on many layers lists them all in the status; the
+// window does not grow wider for it (it went off the screen).
+func TestSearchKeepsTheWidth(t *testing.T) {
+	w, _ := window(t)
+	before, _, _, _ := w.Root.Measure(gtk.OrientationHorizontal, -1)
+	w.search.SetText("e") // found on a dozen layers
+	w.applySearch()
+	if !strings.Contains(w.status.Text(), "SHIFT + CTRL + ALT") {
+		t.Fatalf("the status does not list the many layers: %q", w.status.Text())
+	}
+	after, _, _, _ := w.Root.Measure(gtk.OrientationHorizontal, -1)
+	if after != before {
+		t.Fatalf("searching made the window %d wide, %d before", after, before)
+	}
+	if w.status.TooltipText() != w.status.Text() {
+		t.Fatalf("the tooltip does not have the whole status: %q", w.status.TooltipText())
+	}
+}
+
 func TestSearchFiltersTheMouse(t *testing.T) {
 	w, _ := window(t)
 	w.search.SetText("scroll")
