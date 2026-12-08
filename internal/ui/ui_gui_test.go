@@ -232,6 +232,40 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// A search finding binds on many layers lists them all in the status; the
+// window does not grow wider for it (it went off the screen).
+// Both widths count: an unresized window takes the natural one.
+func TestSearchKeepsTheWidth(t *testing.T) {
+	w, win := window(t)
+	settle := func() {
+		for range 50 {
+			glibIterate()
+		}
+	}
+	settle()
+	if w.status.Layout().IsEllipsized() {
+		t.Fatalf("the status is cut short with room for it: %q", w.status.Text())
+	}
+	least, natural, _, _ := w.Root.Measure(gtk.OrientationHorizontal, -1)
+	wide := win.Width()
+	w.search.SetText("e") // found on a dozen layers
+	w.applySearch()
+	if !strings.Contains(w.status.Text(), "SHIFT + CTRL + ALT") {
+		t.Fatalf("the status does not list the many layers: %q", w.status.Text())
+	}
+	l, n, _, _ := w.Root.Measure(gtk.OrientationHorizontal, -1)
+	if l != least || n != natural {
+		t.Fatalf("searching made the window %d (least) and %d (natural) wide, %d and %d before", l, n, least, natural)
+	}
+	settle()
+	if win.Width() != wide {
+		t.Fatalf("searching made the window %d wide, %d before", win.Width(), wide)
+	}
+	if !w.status.Layout().IsEllipsized() {
+		t.Fatalf("the long status is not cut short (so no tooltip has it): %q", w.status.Text())
+	}
+}
+
 func TestSearchFiltersTheMouse(t *testing.T) {
 	w, _ := window(t)
 	w.search.SetText("scroll")

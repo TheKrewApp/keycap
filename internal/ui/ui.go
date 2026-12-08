@@ -95,6 +95,21 @@ func New(win *gtk.Window, m *model.Model, l *layout.Layout) *Window {
 	w.status.AddCSSClass("kc-status")
 	w.status.SetHExpand(true)
 	w.status.SetXAlign(0)
+	// Cut short, not wider than the keyboard: a search's list of the other
+	// layers can be long, and the window would grow off the screen. Its least
+	// and its natural width both stay small (the window takes the natural);
+	// it fills the bar all the same.
+	w.status.SetEllipsize(pango.EllipsizeEnd)
+	w.status.SetMaxWidthChars(1)
+	// The whole of it on pointing, only when cut short.
+	w.status.SetHasTooltip(true)
+	w.status.ConnectQueryTooltip(func(_, _ int, _ bool, tip *gtk.Tooltip) bool {
+		if !w.status.Layout().IsEllipsized() {
+			return false
+		}
+		tip.SetText(w.status.Text())
+		return true
+	})
 	top.Append(w.status)
 	w.search = gtk.NewSearchEntry()
 	w.search.SetPlaceholderText("Search: browser, workspace 3…")
