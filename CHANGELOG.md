@@ -3,6 +3,12 @@
 Releases are tagged `vX.Y.Z`; each has a GitHub release with the `keycap-linux-x64` binary, and the AUR packages
 `keycap-bin` / `keycap-git` follow.
 
+## 0.1.2 — 2026-12-08
+
+- A search no longer widens the window off the screen. The status above the keyboard lists the other layers a
+  search found binds on, and a short search finds them on many; that line is now cut short with "…", the whole of
+  it shown when pointed at, and the window stays as wide as the keyboard. (#1)
+
 ## 0.1.1 — 2026-12-07
 
 - Keyboards of every size: tenkeyless (80%), 75%, 65% and 60%, ISO and ANSI, beside the full ones. A picker beside
